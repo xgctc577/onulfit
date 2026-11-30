@@ -459,13 +459,14 @@
     if (plan.kind === 'loss' || plan.kind === 'fat') {
       body = `<div class="small">목표까지 체지방 약 <b>${I.lossKg}kg</b>을 ${c.weeks}주에 빼려면 하루 약 <b>${I.need.toLocaleString()}kcal</b> 적자가 필요해요.</div>
         <div class="kpis three"><div><span>식단 적자</span><b>-${I.D}</b><em class="muted">kcal/일</em></div><div><span>유산소 최대</span><b>주 ${I.cMax}분</b><em class="muted">약 ${I.kpm}kcal/분</em></div><div><span>인터벌</span><b>주 ${I.intervals}회</b><em class="muted">${plan.kind === 'fat' ? '2단계부터' : '-'}</em></div></div>
-        ${I.need > I.D ? `<div class="small muted">식단 적자는 안전 상한(하루 소비의 25%, 최대 750kcal)까지만 잡고, 나머지는 유산소 시간을 늘려 채웠어요.</div>` : ''}`;
+        ${I.need > I.D ? `<div class="small muted">식단 적자는 안전 상한(하루 소비의 25%, 최대 750kcal)까지만 잡고, 나머지는 유산소 시간을 늘려 채웠어요.</div>` : ''}
+        <div class="small muted">유산소는 첫 주 ${I.cardio[0]}분에서 시작해 매주 10% 안팎으로만 늘려요${I.isB ? ` (초보 상한 주 ${plan.kind === 'loss' ? 200 : 150}분)` : ''}.</div>`;
     } else {
       body = `<div class="small">근육을 월 약 <b>${I.perMonth}kg</b> 늘리는 계획이에요 (초보자는 보통 월 0.5~1kg 안팎).</div>
-        <div class="kpis three"><div><span>잉여 칼로리</span><b>+${I.D}</b><em class="muted">kcal/일 (집중기)</em></div><div><span>세트 수</span><b>${I.sets}</b><em class="muted">집중기</em></div><div><span>근력</span><b>주 3→4회</b><em class="muted">분할</em></div></div>`;
+        <div class="kpis three"><div><span>잉여 칼로리</span><b>+${I.D}</b><em class="muted">kcal/일 (집중기)</em></div><div><span>세트 수</span><b>${I.sets}</b><em class="muted">집중기</em></div><div><span>근력</span><b>${I.isB ? '주 3회' : '주 3→4회'}</b><em class="muted">${I.isB ? '전신 (초보)' : '상·하체 분할'}</em></div></div>`;
     }
     const warn = I.level === 'over'
-      ? `<div class="note warn">⚠️ 이 기간에는 안전한 방법으로 <b>약 ${I.reach != null ? I.reach + u : '목표의 일부'}</b>까지가 현실적이에요. 목표까지 가려면 <b>${c.recWeeks}주</b> 이상을 추천해요. <button class="btn sm" id="ext-weeks" data-w="${c.recWeeks}">${c.recWeeks}주로 늘리기</button></div>` : '';
+      ? `<div class="note warn">⚠️ 이 기간에는 안전한 방법으로 <b>약 ${I.reach != null ? I.reach + u : I.reachM != null ? I.reachM + u : '목표의 일부'}</b>까지가 현실적이에요. 목표까지 가려면 <b>${I.recWeeks || c.recWeeks}주</b> 이상을 추천해요.${I.isB && I.cCapped ? ' 초보자라 운동량을 무리하게 늘리지 않고 기간을 늘리는 쪽을 권해요.' : ''} <button class="btn sm" id="ext-weeks" data-w="${I.recWeeks || c.recWeeks}">${I.recWeeks || c.recWeeks}주로 늘리기</button></div>` : '';
     return `<div class="card inten"><div class="row"><b>📊 이 목표에 필요한 강도</b><span class="pill ${I.level === 'low' ? 'ok' : I.level === 'mid' ? 'low' : I.level === 'high' ? 'warn' : 'bad'}">${I.label}</span></div>${body}${warn}</div>`;
   }
 
