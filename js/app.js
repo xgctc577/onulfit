@@ -51,6 +51,25 @@
     S.profile = p || {}; S.records = r || []; S.goal = g || null;
   }
 
+  // 목표가 있으면 이번 주 계획의 칼로리·단백질을 우선 사용
+  function goalNow() {
+    if (!S.goal) return null;
+    const plan = OF.makePlan(S.goal, prefs().activity, po(latest()));
+    if (plan.err) return null;
+    const pg = OF.goalProgress(S.goal, plan, S.records);
+    if (pg.week < 1 || pg.week > plan.rows.length) return null;
+    return { plan, row: plan.rows[pg.week - 1], week: pg.week };
+  }
+  function withGoal(nu, r) {
+    const g = r && latest() && r.id === latest().id ? goalNow() : null;
+    if (!g) return nu;
+    const kcal = g.row.kcal, protein = g.row.protein;
+    let fatPct = 0.25, fat = (kcal * fatPct) / 9, carb = (kcal - protein * 4 - fat * 9) / 4;
+    if (carb < 130) { fatPct = 0.2; fat = (kcal * fatPct) / 9; carb = (kcal - protein * 4 - fat * 9) / 4; }
+    return { ...nu, base: nu.kcal, kcal, protein, perKg: Math.round((protein / r.weight) * 10) / 10, fat: Math.round(fat), carb: Math.round(carb), diff: kcal - nu.tdee,
+      pct: { c: Math.round((carb * 4 / kcal) * 100), p: Math.round((protein * 4 / kcal) * 100), f: Math.round(fatPct * 100) }, goal: g };
+  }
+
   // ---------- 헤더·하단 메뉴 ----------
   function renderHeader() {
     const u = Store.user;
@@ -108,7 +127,7 @@
       }
       const an = OF.analyze(r);
       const dir = S.goal ? goalDir(S.goal) : an.dir;
-      const nu = OF.nutrition(r, an, dir, prefs().activity);
+      const nu = withGoal(OF.nutrition(r, an, dir, prefs().activity), r);
       const ex = OF.exercisePlan(an, dir, prefs().level, (Store.user ? Store.user.id : 'g') + weekKey(), po(r));
       const today = ex.days[todayIdx()];
       const prev = S.records[S.records.length - 2];
@@ -145,7 +164,7 @@
         <div class="checks">${OF.CHECKS.map((c) => `<label class="ck ${checks[c.k] ? 'on' : ''}"><input type="checkbox" data-ck="${c.k}" ${checks[c.k] ? 'checked' : ''}><span>${c.e} ${c.t}</span></label>`).join('')}</div>
       </div>
       <div class="grid2">
-        <a href="#result/${r.id}?tab=diet" class="card link mini"><span class="muted small">오늘 목표 섭취</span><b>${nu.kcal.toLocaleString()} kcal</b><span class="small">단백질 ${nu.protein}g · 물 ${nu.water}L</span></a>
+        <a href="#result/${r.id}?tab=diet" class="card link mini"><span class="muted small">오늘 목표 섭취</span><b>${nu.kcal.toLocaleString()} kcal</b><span class="small">단백질 ${nu.protein}g · 물 ${nu.water}L${nu.goal ? ` · 🎯 목표 ${nu.goal.week}주차` : ''}</span></a>
         <a href="#result/${r.id}?tab=ex" class="card link mini"><span class="muted small">오늘의 운동 (${today.day})</span><b>${today.title}</b><span class="small">${today.kind === 'rest' ? '푹 쉬기' : '약 ' + today.min + '분'}</span></a>
       </div>
       <div class="row gap"><a href="#inbody" class="btn block">+ 새 인바디 입력</a><a href="#community" class="btn ghost block">커뮤니티</a></div>
@@ -370,7 +389,7 @@
       app.querySelector('#ai-btn').addEventListener('click', (e) => busy(e.currentTarget, async () => {
         const out = app.querySelector('#ai-out');
         try {
-          const nu = OF.nutrition(r, an, S.dir, prefs().activity);
+          const nu = withGoal(OF.nutrition(r, an, S.dir, prefs().activity), r);
           const res = await fetch('/api/coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
             gender: an.M ? '남성' : '여성', age: an.age, height: an.height, weight: an.weight, bmi: an.bmi, pbf: an.pbf, smm: an.smm, visceral: an.visceral,
             type: an.typeInfo.name, direction: OF.DIRS[S.dir].name, kcal: nu.kcal, protein: nu.protein,
@@ -386,12 +405,13 @@
   };
 
   function dietHtml(r, an) {
-    const nu = OF.nutrition(r, an, S.dir, prefs().activity);
+    const nu = withGoal(OF.nutrition(r, an, S.dir, prefs().activity), r);
     const mp = OF.mealPlan(nu.kcal, nu.protein, (Store.user ? Store.user.id : 'g') + todayStr() + '#' + S.mealShuffle);
     const tips = OF.dietTips(an, S.dir);
     return `<div class="card">
       <div class="kcal"><span>하루 목표</span><b>${nu.kcal.toLocaleString()}</b><span>kcal</span></div>
       <p class="muted small center">하루 소비 ${nu.tdee.toLocaleString()}kcal ${nu.diff ? `(${nu.diff > 0 ? '+' : ''}${nu.diff}kcal)` : '(유지)'} · 기초대사량 ${nu.bmr.toLocaleString()}kcal <br>(${nu.bmrSrc})</p>
+      ${nu.goal ? `<div class="note ok">🎯 <b>목표 계획 ${nu.goal.week}주차</b> 기준이에요 (${esc(nu.goal.plan.label)} 목표에서 거꾸로 계산). 목표 없이 보면 ${nu.base.toLocaleString()}kcal예요. <a href="#goal">계획 보기</a></div>` : ''}
       <div class="macro">
         <div style="flex:${nu.pct.c}" class="c">탄 ${nu.pct.c}%</div><div style="flex:${nu.pct.p}" class="p">단 ${nu.pct.p}%</div><div style="flex:${nu.pct.f}" class="f">지 ${nu.pct.f}%</div>
       </div>
