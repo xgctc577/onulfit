@@ -254,3 +254,6 @@ table.plan { width: 100%; border-collapse: collapse; font-size: 13px; }
 .exset .chips button.on { background: var(--warn); border-color: var(--warn); }
 #my-pain button.on { background: var(--warn); border-color: var(--warn); color: #fff; }
 @media (max-width: 380px) { .segs { grid-template-columns: repeat(3, 1fr); } }
+
+.inten .kpis { margin-top: 8px; }
+.inten .small { margin-top: 6px; }

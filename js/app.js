@@ -453,6 +453,22 @@
       </div></div>`;
   }
 
+  function intenHtml(plan) {
+    const I = plan.I, c = plan.chk, u = plan.unit;
+    let body;
+    if (plan.kind === 'loss' || plan.kind === 'fat') {
+      body = `<div class="small">목표까지 체지방 약 <b>${I.lossKg}kg</b>을 ${c.weeks}주에 빼려면 하루 약 <b>${I.need.toLocaleString()}kcal</b> 적자가 필요해요.</div>
+        <div class="kpis three"><div><span>식단 적자</span><b>-${I.D}</b><em class="muted">kcal/일</em></div><div><span>유산소 최대</span><b>주 ${I.cMax}분</b><em class="muted">약 ${I.kpm}kcal/분</em></div><div><span>인터벌</span><b>주 ${I.intervals}회</b><em class="muted">${plan.kind === 'fat' ? '2단계부터' : '-'}</em></div></div>
+        ${I.need > I.D ? `<div class="small muted">식단 적자는 안전 상한(하루 소비의 25%, 최대 750kcal)까지만 잡고, 나머지는 유산소 시간을 늘려 채웠어요.</div>` : ''}`;
+    } else {
+      body = `<div class="small">근육을 월 약 <b>${I.perMonth}kg</b> 늘리는 계획이에요 (초보자는 보통 월 0.5~1kg 안팎).</div>
+        <div class="kpis three"><div><span>잉여 칼로리</span><b>+${I.D}</b><em class="muted">kcal/일 (집중기)</em></div><div><span>세트 수</span><b>${I.sets}</b><em class="muted">집중기</em></div><div><span>근력</span><b>주 3→4회</b><em class="muted">분할</em></div></div>`;
+    }
+    const warn = I.level === 'over'
+      ? `<div class="note warn">⚠️ 이 기간에는 안전한 방법으로 <b>약 ${I.reach != null ? I.reach + u : '목표의 일부'}</b>까지가 현실적이에요. 목표까지 가려면 <b>${c.recWeeks}주</b> 이상을 추천해요. <button class="btn sm" id="ext-weeks" data-w="${c.recWeeks}">${c.recWeeks}주로 늘리기</button></div>` : '';
+    return `<div class="card inten"><div class="row"><b>📊 이 목표에 필요한 강도</b><span class="pill ${I.level === 'low' ? 'ok' : I.level === 'mid' ? 'low' : I.level === 'high' ? 'warn' : 'bad'}">${I.label}</span></div>${body}${warn}</div>`;
+  }
+
   views.goal = {
     async html(arg) {
       const r = latest();
@@ -475,6 +491,7 @@
         </div>
         <h3 class="sec">${plan.kindLabel} 목표 전략</h3>
         ${plan.phases.map((p) => `<div class="card phase" style="border-left-color:${p.color}"><div class="row"><b>${p.name}</b><span class="muted small">${p.weeks}주</span></div><p class="small">${p.desc}</p></div>`).join('')}
+        ${intenHtml(plan)}
         ${exSettingsHtml()}
         ${notesHtml(plan.notes)}
         <h3 class="sec">주차별 계획 <span class="muted small">주차를 누르면 운동 루틴이 보여요</span></h3>
@@ -504,6 +521,8 @@
     bind(arg) {
       app.querySelectorAll('.wk .wh').forEach((h) => h.addEventListener('click', () => h.parentElement.classList.toggle('open')));
       bindExSettings(() => { const y = window.scrollY; render().then(() => window.scrollTo(0, y)); });
+      const ext = app.querySelector('#ext-weeks');
+      if (ext) ext.addEventListener('click', async () => { const g = { ...S.goal, weeks: Number(ext.dataset.w) }; try { S.goal = await Store.personal().saveGoal(g); toast(`기간을 ${g.weeks}주로 늘렸어요`); render(); } catch (e) { toast(Store.krError(e)); } });
       const del = app.querySelector('#del-goal');
       if (del) del.addEventListener('click', async () => { if (!confirm('목표를 삭제할까요?')) return; await Store.personal().saveGoal(null); S.goal = null; go('goal/edit'); });
       const f = app.querySelector('#gf'); if (!f) return;
