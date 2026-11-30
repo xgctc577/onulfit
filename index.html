@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>오늘핏 ONUL FIT · 인바디 맞춤 다이어트 코치</title>
+  <meta name="description" content="인바디만 입력하면 몸 상태 해석, 맞춤 식단·운동 처방, 기간별 목표 계획까지">
+  <meta name="theme-color" content="#12a150">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="오늘핏">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="hdr">
+    <a href="#home" class="logo">오늘<span>핏</span><small>ONUL FIT</small></a>
+    <span id="mode-badge" class="mode" hidden>체험 모드</span>
+    <div id="hdr-right"></div>
+  </header>
+  <main id="app"><div class="loading"><span class="spin dark"></span></div></main>
+  <nav class="nav">
+    <a href="#home" data-v="home"><i>🏠</i>홈</a>
+    <a href="#inbody" data-v="inbody"><i>📋</i>인바디</a>
+    <a href="#goal" data-v="goal"><i>🎯</i>목표</a>
+    <a href="#records" data-v="records"><i>📈</i>기록</a>
+    <a href="#community" data-v="community"><i>💬</i>커뮤니티</a>
+  </nav>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/logic.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

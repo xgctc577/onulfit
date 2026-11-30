@@ -1,0 +1,8 @@
+{
+  "name": "onulfit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "오늘핏 ONUL FIT - 인바디 기반 맞춤 다이어트 코칭 웹앱",
+  "engines": { "node": ">=18" }
+}

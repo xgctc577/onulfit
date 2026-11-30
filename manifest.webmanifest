@@ -1,0 +1,13 @@
+{
+  "name": "오늘핏 ONUL FIT",
+  "short_name": "오늘핏",
+  "description": "인바디 기반 맞춤 식단·운동 코칭",
+  "start_url": "./#home",
+  "display": "standalone",
+  "background_color": "#f5f7f4",
+  "theme_color": "#12a150",
+  "lang": "ko",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
