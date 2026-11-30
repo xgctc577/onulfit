@@ -330,41 +330,184 @@
     return res;
   };
 
-  OF.makePlan = function (goal) {
+  // ---------- 목표별 주차 계획 (체중 감량 / 체지방률 / 근육 증가가 각각 다른 원리로 진행) ----------
+  const PLAN_KIND = {
+    loss: {
+      label: '체중 감량', curve: [1.7, 1.3], mid: 1.0, end: 0.6,
+      phases: [
+        { name: '1단계 · 적응기', color: '#3b82f6', desc: '하루 약 300kcal만 덜 먹고, 걷기 위주 유산소로 몸을 적응시켜요. 첫 1~2주는 수분이 빠져 체중이 빨리 줄어요.' },
+        { name: '2단계 · 감량 집중기', color: '#12a150', desc: '하루 약 500kcal 적자 + 유산소를 주 150분에서 250분까지 늘려요. 근력운동은 근육을 지키려고 계속해요. 체중이 줄면 칼로리를 다시 계산해요.' },
+        { name: '3단계 · 유지 전환기', color: '#a855f7', desc: '칼로리를 매주 100kcal씩 늘려 요요를 막아요. 유산소는 주 200~300분을 유지해요(감량 후 유지 권장량).' }
+      ],
+      diet: ['평소보다 약 300kcal 덜 먹기: 밥 1/3공기 줄이기 + 단 음료·간식 끊기', '하루 약 500kcal 적자 → 주 약 0.5kg 감량 속도 (체지방 1kg ≈ 7,700kcal)', '매주 +100kcal씩 늘려 체중이 유지되는 칼로리 찾기 (요요 방지)'],
+      tips: [
+        ['체중은 매일 아침 기상·화장실 후 같은 조건에서 재고 7일 평균으로 비교해요. 하루 1kg 오르내림은 수분 때문이라 정상이에요.', '첫 1~2주에 빠지는 무게는 상당 부분이 수분과 글리코겐이에요. 이후 속도가 느려져도 정상이에요.', '음료부터 바꾸기: 달달한 커피·탄산·술 한 잔이 밥 반 공기~한 공기 칼로리예요.', '먹은 것을 기록해 보세요. 적기만 해도 무심코 먹는 양이 줄어들어요.', '하루 물 1.5~2L: 갈증을 배고픔으로 착각하는 일이 줄어요.', '저녁을 너무 늦게 먹지 않기: 잠들기 3시간 전에는 식사를 마쳐요.'],
+        ['일상 활동(걸음 수)을 늘리면 운동만큼 소비가 커요. 이번 주 하루 8,000보 도전.', '근력운동을 빼면 체중과 함께 근육도 빠져요. 주 2회 이상 꼭 지키기 (WHO).', '배고픔 관리: 채소와 단백질 반찬을 먼저 먹으면 포만감이 오래가요.', '체중이 줄면 하루 소비 칼로리도 줄어요. 그래서 이번 주 목표 칼로리를 다시 계산했어요.', '정체기가 와도 2주는 그대로 유지해 보세요. 수분 때문에 숫자가 멈춰 보일 수 있어요.', '외식할 땐 국물·소스는 남기고 밥은 2/3만. 메뉴를 미리 정하고 가요.', '유산소가 주 200분을 넘는 구간이에요. 주 250분 이상이면 감량 효과가 더 커져요 (ACSM).', '잠이 7시간보다 적으면 식욕 호르몬이 늘어 과식하기 쉬워요.', '주말에 무너지기 쉬워요. 주말 식사도 평일 칼로리 안에서 미리 계획해요.', '운동 후 보상 간식 주의: 걷기 30분은 약 100~150kcal, 과자 한 봉지는 300~500kcal예요.', '인바디로 골격근량이 유지되는지 확인: 근육이 줄었다면 단백질과 근력운동을 늘려요.'],
+        ['목표 근처예요. 칼로리를 매주 100kcal씩 늘려 체중이 유지되는 지점을 찾아요.', '감량 후 유지에는 주 200~300분의 신체활동이 도움돼요 (ACSM). 운동량은 줄이지 마세요.', '체중이 ±1kg 안에서 2주 유지되면 성공! 그 칼로리가 새 유지 칼로리예요.', '체중계 숫자보다 습관 유지가 목표예요. 일주일에 한 번 체중 확인은 계속해요.', '조금 늘어도 괜찮아요. 2kg 이상 늘면 그때 2주 감량기로 돌아가요.']
+      ]
+    },
+    fat: {
+      label: '체지방률', curve: [0.8, 0.9], mid: 1.0, end: 0.7,
+      phases: [
+        { name: '1단계 · 근력 기초기', color: '#3b82f6', desc: '적자는 작게(-250kcal), 근력운동은 주 3회로 자세부터 익혀요. 근육이 지켜져야 체지방"률"이 내려가요.' },
+        { name: '2단계 · 체지방 연소기', color: '#12a150', desc: '-400kcal + 단백질 체중당 2g. 근력은 무게·횟수를 조금씩 늘리고(점진적 과부하), 인터벌 유산소를 주 1회 더해요. 체중보다 체지방률을 봐요.' },
+        { name: '3단계 · 유지기', color: '#a855f7', desc: '칼로리를 유지 수준으로 올리고 근력운동은 그대로. 근육을 지키면 체지방이 다시 붙기 어려워요.' }
+      ],
+      diet: ['적자는 작게(약 -250kcal), 단백질은 크게: 매끼 손바닥 크기 단백질 반찬', '약 -400kcal + 단백질 체중당 2g. 탄수화물은 운동 전후 끼니에 몰아 먹기', '유지 칼로리로 올리면서 체지방률이 유지되는지 확인'],
+      tips: [
+        ['체지방률은 체중계가 아니라 인바디로 봐요. 아침 공복·운동 전·화장실 후 같은 조건에서 재요. 수분에 따라 1~2%가 흔들려요.', '근력운동 자세 익히는 주간: 가벼운 무게로 천천히, 정확하게.', '허리둘레도 재 두세요(배꼽 높이). 남 90cm·여 85cm 이상이면 복부비만 기준이에요 (대한비만학회).', '단백질 식품 5가지를 정해 두세요: 닭가슴살·계란·두부·생선·그릭요거트처럼 쉽게 먹을 것.', '근력운동 뒤 근육통은 보통 2~3일이면 풀려요. 가벼운 걷기가 회복을 도와요.', '운동 기록을 시작하세요: 동작·무게·횟수를 적어야 다음 주에 늘릴 수 있어요.'],
+        ['점진적 과부하: 목표 횟수를 다 채우면 다음 주에 무게를 2.5~5% 늘리거나 1~2회 더 해요.', '단백질은 한 번에 몰지 말고 끼니마다 20~40g씩 나눠 먹어야 근육 합성에 유리해요 (ISSN).', '체중이 그대로여도 체지방률이 내려가면 근육은 늘고 지방은 빠지는 중이에요.', '잠이 부족하면 같은 식단에서도 지방보다 근육이 더 빠진다는 연구가 있어요. 7시간 이상 자기.', '탄수화물은 운동 전후 끼니에 먹으면 운동 강도를 유지하기 좋아요.', '술은 지방 연소를 늦추고 근육 회복을 방해해요. 이번 주는 금주 도전.', '원하는 부위의 지방만 골라 뺄 수는 없어요. 복근운동만으로 뱃살이 빠지지 않아요. 전신 운동 + 식단이 답이에요.', '인터벌은 주 1~2회면 충분해요. 매일 하면 회복이 안 돼 근력운동 질이 떨어져요.', '4주마다 인바디를 재서 체지방량과 골격근량을 따로 확인해요.'],
+        ['칼로리를 유지 수준으로 올리되 근력운동은 그대로 유지해요.', '마지막 인바디로 시작 때와 비교: 체지방량↓ 골격근량 유지·↑ 이면 성공이에요.', '근력 주 2~3회는 평생 루틴으로 가져가요.', '유지기에도 단백질은 체중당 1.6g 이상 유지하면 근육을 지키기 좋아요.', '4주 뒤 인바디를 한 번 더 재서 유지되는지 확인해요.']
+      ]
+    },
+    muscle: {
+      label: '골격근량', curve: [0.45, 0.6], mid: 1.0, end: 0.8,
+      phases: [
+        { name: '1단계 · 신경 적응기', color: '#3b82f6', desc: '처음 2~4주는 근육을 쓰는 요령(신경 적응)이 먼저 늘어요. 전신 운동 주 3회, +200kcal로 시작해요.' },
+        { name: '2단계 · 근비대기', color: '#12a150', desc: '상·하체 분할 주 4회, 부위별 주 10~20세트로 볼륨을 늘려요. +350kcal, 단백질 체중당 1.8g. 4~5주마다 쉬어 가는 디로드 주간을 넣어요.' },
+        { name: '3단계 · 정착기', color: '#a855f7', desc: '늘어난 근육을 지키는 구간이에요. 무게는 유지하고 잉여 칼로리를 +250kcal로 낮춰 체지방 증가를 막아요.' }
+      ],
+      diet: ['약 +200kcal: 끼니 거르지 않기, 하루 4번 단백질 나눠 먹기', '약 +350kcal 잉여. 체중이 주 0.25~0.5% 늘면 적당, 더 빠르면 지방이 같이 늘어요', '약 +250kcal로 낮춰 체지방 증가 막기'],
+      tips: [
+        ['처음 2~4주에 늘어나는 힘은 주로 신경 적응이에요. 근육량 변화는 그 뒤부터 보여요.', '운동 일지를 시작하세요: 동작·무게·횟수를 적어야 다음 주에 늘릴 수 있어요.', '먹는 양이 부족하면 근육이 안 늘어요. 끼니 거르지 않기부터.', '스쿼트·푸시업처럼 여러 관절을 쓰는 동작이 초보자 근육 성장에 가장 효율적이에요.', '근육통은 성장의 필수 조건이 아니에요. 통증보다 기록이 느는지를 보세요.', '하루 단백질을 4번(끼니 3 + 간식 1)에 20~40g씩 나눠 먹어요 (ISSN).'],
+        ['부위별로 주 10~20세트가 근육 성장에 효과적인 범위예요. 이번 주부터 상·하체 분할로 볼륨을 늘려요.', '세트마다 1~3회 더 할 수 있을 정도(RIR 1~3)까지 해야 충분한 자극이 가요.', '목표 횟수 상단(12회)을 채우면 무게를 2.5~5% 올려요 (점진적 과부하).', '자기 전 단백질(우유·그릭요거트 등 30~40g)은 밤사이 근육 합성에 도움이 돼요 (ISSN).', '근육은 쉬는 동안 자라요. 같은 부위는 48시간 이상 쉬게 해요.', '체중이 주 0.25~0.5% 범위로 늘고 있는지 확인하세요. 더 빠르면 지방이 같이 늘어요.', '잠 7~9시간: 회복과 근육 합성의 상당 부분이 자는 동안 일어나요.', '맨몸 동작이 15회 이상 쉽게 되면 덤벨·밴드로 저항을 더해요.', '탄수화물도 충분히: 운동 에너지가 있어야 세트 수를 채울 수 있어요.', '4주 전 같은 동작의 무게·횟수와 비교해 보세요. 늘었다면 계획대로 가고 있어요.'],
+        ['늘어난 근육을 지키는 구간: 무게는 유지하고 잉여 칼로리는 조금 줄여요.', '마지막 인바디로 골격근량·체지방량을 함께 확인하세요. 근육만 늘었는지가 중요해요.', '체지방이 많이 늘었다면 다음엔 4~6주 짧은 감량기를 넣는 것도 방법이에요.', '주 2~3회 운동만으로도 늘어난 근육은 상당 부분 유지돼요.', '같은 방법으로 다음 8~12주 블록을 이어가면 근육은 계속 늘 수 있어요.']
+      ]
+    }
+  };
+  PLAN_KIND.gainw = { ...PLAN_KIND.muscle, label: '체중' };
+
+  function pickEx(part, lv, rand, used) {
+    const list = shuffle(OF.EXERCISES.filter((e) => e.part === part && (e.lv === 'a' || e.lv === lv) && !used.includes(e)), rand);
+    const e = list[0]; if (e) used.push(e); return e;
+  }
+
+  // 한 주의 운동 루틴
+  function weekWorkout(kind, ph, w, info) {
+    const { lv, hr, deload, intervalOn } = info;
+    const block = Math.floor((w - 1) / 4); // 같은 동작으로 4주 진행 → 무게 비교 가능
+    const rand = rng(info.seed + '#' + block + lv);
+    const used = [];
+    const full = () => ['lower', 'push', 'pull', 'core', 'lower'].map((p) => pickEx(p, lv, rand, used)).filter(Boolean);
+    let S, C;
+    if (kind === 'loss') {
+      S = ph === 0 ? { days: 2, sets: '2세트', reps: '12~15회', rest: '60초' } : { days: ph === 1 && info.late ? 3 : 2, sets: '3세트', reps: '10~12회', rest: '60~90초' };
+      const total = ph === 0 ? 90 + 30 * (w - 1) : ph === 1 ? Math.min(250, 150 + 20 * (w - info.p1 - 1)) : 220;
+      const days = total >= 200 ? 5 : total >= 150 ? 4 : 3;
+      C = { days, min: Math.round(total / days / 5) * 5, total, kind: '중강도', zone: hr.mod, names: ph === 0 ? ['빠르게 걷기', '실내 자전거'] : ['빠르게 걷기', '실내 자전거', '일립티컬', '수영'] };
+    } else if (kind === 'fat') {
+      S = ph === 0 ? { days: 3, sets: '2세트', reps: '12~15회', rest: '60초' } : { days: 3, sets: ph === 1 && info.late ? '4세트' : '3세트', reps: '8~12회', rest: '60~90초' };
+      const total = ph === 0 ? 75 : ph === 1 ? 120 + (info.late ? 30 : 0) : 150;
+      C = { days: 3, min: Math.round(total / 3 / 5) * 5, total, kind: '중강도', zone: hr.mod, names: ['빠르게 걷기', '실내 자전거', '계단 오르기'], interval: intervalOn };
+    } else {
+      S = ph === 0 ? { days: 3, sets: '2~3세트', reps: '10~12회', rest: '60~90초' } : ph === 1 ? { days: 4, sets: deload ? '2세트 (디로드)' : '3~4세트', reps: '6~12회 (RIR 1~3)', rest: '90~120초' } : { days: 4, sets: '3세트', reps: '8~12회', rest: '90초' };
+      C = { days: 2, min: ph === 2 ? 25 : 20, total: ph === 2 ? 50 : 40, kind: '가벼운 강도', zone: hr.low, names: ['빠르게 걷기', '실내 자전거'] };
+    }
+    let routines;
+    if (S.days === 4) {
+      const up = ['push', 'pull', 'push', 'pull', 'core'].map((p) => pickEx(p, lv, rand, used)).filter(Boolean);
+      const lo = ['lower', 'lower', 'lower', 'core'].map((p) => pickEx(p, lv, rand, used)).filter(Boolean);
+      routines = [{ t: '상체', list: up }, { t: '하체', list: lo }];
+    } else {
+      routines = [{ t: '전신', list: full() }];
+    }
+    const days = S.days === 4 ? '월(상체)·화(하체)·목(상체)·금(하체)' : S.days === 3 ? '월·수·금' : '월·목';
+    const cdays = C.days >= 5 ? '화·수·목·토·일 중' : C.days === 4 ? '화·수·토·일' : C.days === 3 ? '화·목·토' : '수·토';
+    return { S, C, routines, days, cdays, block };
+  }
+
+  OF.makePlan = function (goal, activity) {
     const chk = OF.checkGoal(goal.base, goal);
     if (!chk.ok) return { err: chk.err };
+    const base = goal.base;
+    const an = OF.analyze(base);
     const weeks = chk.weeks;
     const start = new Date(goal.startDate + 'T00:00:00');
     const total = chk.target - chk.start;
+    const kind = goal.type === 'muscle' ? 'muscle' : goal.type === 'pbf' ? 'fat' : total < 0 ? 'loss' : 'gainw';
+    const K = PLAN_KIND[kind];
     let p1, p3;
     if (weeks >= 6) { p1 = Math.max(2, Math.round(weeks * 0.25)); p3 = Math.max(1, Math.round(weeks * 0.2)); }
     else { p1 = 1; p3 = weeks >= 3 ? 1 : 0; }
     const p2 = weeks - p1 - p3;
-    const shares = [0.2, 0.65, 0.15];
-    const lens = [p1, p2, p3];
-    // 단계 길이가 0이면 그 몫을 집중기로
-    if (p3 === 0) { shares[1] += shares[2]; shares[2] = 0; }
-    const gain = goal.type === 'muscle' || (goal.type === 'weight' && total > 0);
-    const PH = [
-      { name: '1단계 · 적응기', desc: gain ? '근력운동 자세 익히기 + 끼니 거르지 않기. 운동은 주 3회부터.' : '식습관 바꾸기 + 운동 습관 만들기. 처음엔 처방 칼로리보다 100~200kcal 여유 있게, 운동은 주 3회부터.', color: '#3b82f6' },
-      { name: '2단계 · 집중기', desc: gain ? '처방 칼로리 꽉 채우기 + 근력 세트·무게를 2주마다 조금씩 올리기.' : '처방 칼로리 그대로 지키기 + 운동 주 4~5회. 근력운동은 계속해서 근육 지키기.', color: '#12a150' },
-      { name: '3단계 · 마무리·유지기', desc: gain ? '늘어난 근육 유지 + 체지방이 같이 늘지 않았는지 인바디로 확인.' : '요요 방지 구간. 칼로리를 1~2주마다 100kcal씩 올리며 체중 유지 연습.', color: '#a855f7' }
-    ];
-    const rand = rng(goal.startDate + goal.type);
-    const missions = shuffle(OF.MISSIONS, rand);
+    const phaseOf = (w) => (w <= p1 ? 0 : w <= p1 + p2 ? 1 : 2);
+
+    // 주차별 변화량: 감량은 초반이 빠르고(수분), 근육은 초반이 느림(신경 적응)
+    const wts = [];
+    for (let w = 1; w <= weeks; w++) {
+      const ph = phaseOf(w);
+      wts.push(w <= 2 ? K.curve[w - 1] : ph === 2 ? K.end : K.mid);
+    }
+    const sumW = wts.reduce((a, b) => a + b, 0);
+
+    const nuM = OF.nutrition(base, an, 'maintain', activity || 1.375);
+    const tdee0 = nuM.tdee, bmr0 = nuM.bmr;
+    const perKg = { loss: 1.6, fat: 2.0, muscle: 1.8, gainw: 1.8 }[kind];
+    const age = an.age || 30, hrMax = 208 - 0.7 * age;
+    const hr = { mod: [Math.round(hrMax * 0.64), Math.round(hrMax * 0.76)], low: [Math.round(hrMax * 0.57), Math.round(hrMax * 0.64)], high: [Math.round(hrMax * 0.77), Math.round(hrMax * 0.9)] };
+    const userLv = goal.level || 'beginner';
+    const smmGainToWeight = 2; // 골격근 1kg 늘 때 체중은 수분·지방 포함 약 2kg 늘어나는 것으로 근사
+
     const rows = [];
-    let v = chk.start, w = 0;
-    lens.forEach((len, pi) => {
-      for (let k = 0; k < len; k++) {
-        w++;
-        v += (total * shares[pi]) / len;
-        const d0 = new Date(start); d0.setDate(d0.getDate() + (w - 1) * 7);
-        const d1 = new Date(d0); d1.setDate(d1.getDate() + 6);
-        rows.push({ week: w, phase: pi, from: d0, to: d1, expect: r1(v), mission: missions[(w - 1) % missions.length], check: w % 4 === 0 || w === weeks });
+    let v = chk.start, cum = 0, lastKcal = null;
+    const tipIdx = [0, 0, 0];
+    for (let w = 1; w <= weeks; w++) {
+      const ph = phaseOf(w);
+      cum += wts[w - 1];
+      v = chk.start + (total * cum) / sumW;
+      // 이번 주 예상 체중
+      let expW;
+      if (kind === 'loss' || kind === 'gainw') expW = v;
+      else if (kind === 'fat') expW = an.ffm / (1 - v / 100);
+      else expW = an.weight + (v - chk.start) * smmGainToWeight;
+      const scale = expW / an.weight;
+      const tdeeW = tdee0 * scale;
+      const floor = Math.min(tdeeW, Math.max(bmr0 * scale, an.M ? 1500 : 1200));
+      let kcal;
+      if (kind === 'loss') {
+        if (ph === 0) kcal = tdeeW - 300;
+        else if (ph === 1) kcal = tdeeW - 500;
+        else kcal = Math.min(tdeeW, (lastKcal || tdeeW - 500) + 100);
+      } else if (kind === 'fat') {
+        if (ph === 0) kcal = tdeeW - 250;
+        else if (ph === 1) kcal = tdeeW - 400;
+        else kcal = Math.min(tdeeW, (lastKcal || tdeeW - 400) + 150);
+      } else {
+        kcal = tdeeW + (ph === 0 ? 200 : ph === 1 ? 350 : 250);
       }
-    });
+      kcal = Math.round(Math.max(kcal, floor) / 10) * 10;
+      lastKcal = kcal;
+      const refW = expW / (an.height / 100) ** 2 >= 25 ? an.stdWeight + 0.25 * (expW - an.stdWeight) : expW;
+      const protein = Math.round(perKg * refW);
+
+      const inP2 = w - p1;
+      const late = ph === 1 && inP2 > Math.ceil(p2 / 2);
+      const lv = ph === 0 ? 'b' : userLv === 'intermediate' || late || ph === 2 ? 'i' : 'b';
+      const deload = (kind === 'muscle' || kind === 'gainw') && ph === 1 && inP2 >= 4 && inP2 % 5 === 4 && w !== weeks;
+      const intervalOn = kind === 'fat' && ph >= 1 && inP2 >= 2;
+      const wo = weekWorkout(kind === 'gainw' ? 'muscle' : kind, ph, w, { lv, hr, deload, intervalOn, late, p1, seed: goal.startDate + kind });
+
+      // 이번 주 포인트 (목표·단계별로 다른 내용, 순서대로)
+      let tip;
+      if (deload) tip = '디로드 주간: 세트 수를 절반으로 줄여 쌓인 피로를 풀어요. 쉬고 나면 다음 주에 더 강해져요.';
+      else if (kind === 'fat' && ph >= 1 && inP2 === 2) tip = '이번 주부터 인터벌 유산소를 주 1회 넣어요 (빠르게 1분 + 천천히 2분 × 6~7번).';
+      else if (kind === 'loss' && ph === 1 && w > p1 + 1 && Math.abs(Math.round(tdeeW) - Math.round(tdee0)) >= 50 && tipIdx[1] === 3) { tip = K.tips[1][3] + ` (시작 ${Math.round(tdee0)} → 지금 약 ${Math.round(tdeeW)}kcal)`; tipIdx[1]++; }
+      else { const arr = K.tips[ph]; tip = arr[tipIdx[ph] % arr.length]; tipIdx[ph]++; }
+
+      const d0 = new Date(start); d0.setDate(d0.getDate() + (w - 1) * 7);
+      const d1 = new Date(d0); d1.setDate(d1.getDate() + 6);
+      rows.push({
+        week: w, phase: ph, from: d0, to: d1, expect: r1(v), expW: r1(expW),
+        kcal, protein, diet: K.diet[ph], workout: wo, tip, deload,
+        check: w % 4 === 0 || w === weeks, newBlock: w > 1 && (w - 1) % 4 === 0
+      });
+    }
     const end = new Date(start); end.setDate(end.getDate() + weeks * 7);
-    return { chk, phases: PH.map((p, i) => ({ ...p, weeks: lens[i] })).filter((p) => p.weeks > 0), rows, end, unit: OF.GOAL_TYPES[goal.type].unit, label: OF.GOAL_TYPES[goal.type].name };
+    return {
+      chk, kind, kindLabel: K.label, hr,
+      phases: K.phases.map((p, i) => ({ ...p, weeks: [p1, p2, p3][i] })).filter((p) => p.weeks > 0),
+      rows, end, unit: OF.GOAL_TYPES[goal.type].unit, label: OF.GOAL_TYPES[goal.type].name, tdee0, allPhases: K.phases
+    };
   };
 
   OF.goalProgress = function (goal, plan, records) {

@@ -96,13 +96,13 @@
       const streak = calcStreak(all);
       let goalBox = '';
       if (S.goal) {
-        const plan = OF.makePlan(S.goal);
+        const plan = OF.makePlan(S.goal, prefs().activity);
         if (!plan.err) {
           const pg = OF.goalProgress(S.goal, plan, S.records);
           goalBox = `<a href="#goal" class="card link">
             <div class="row"><b>🎯 ${plan.label} ${f1(plan.chk.start)} → ${f1(plan.chk.target)}${plan.unit}</b><span class="muted">${pg.week >= 1 && pg.week <= plan.rows.length ? pg.week + '주차' : pg.week < 1 ? '시작 전' : '기간 종료'}</span></div>
             <div class="prog"><div style="width:${pg.done}%"></div></div>
-            <div class="muted small">이번 주 미션: ${esc(pg.row ? pg.row.mission : '-')}</div></a>`;
+            ${pg.row ? `<div class="small">🍱 ${pg.row.kcal.toLocaleString()}kcal · 단백질 ${pg.row.protein}g &nbsp; 🏋️ 근력 주 ${pg.row.workout.S.days}회 · 유산소 주 ${pg.row.workout.C.total}분</div><div class="muted small">💡 ${esc(pg.row.tip)}</div>` : ''}</a>`;
         }
       } else goalBox = `<a href="#goal" class="card link cta">🎯 목표를 정하면 주차별 계획을 짜 드려요 →</a>`;
 
@@ -402,16 +402,33 @@
   }
 
   // ---------- 목표 ----------
+  function weekCard(w, plan, cur) {
+    const W = w.workout, ph = plan.allPhases[w.phase];
+    const open = w.week === cur || (cur < 1 && w.week === 1);
+    const ex = W.routines.map((r) => `<div class="exi"><b>${r.t} 루틴</b> <span class="small muted">${W.S.sets} × ${W.S.reps} · 휴식 ${W.S.rest}</span>${r.list.map((e) => `<div class="small">• <b>${esc(e.name)}</b> — ${esc(e.how)}</div>`).join('')}</div>`).join('');
+    const cardio = `<div class="exi"><b>유산소</b> <span class="small muted">주 ${W.C.days}회 × ${W.C.min}분 = ${W.C.total}분 · ${W.C.kind} (심박수 ${W.C.zone[0]}~${W.C.zone[1]})</span><div class="small">• ${W.C.names.join(' / ')} 중 골라서</div>${W.C.interval ? `<div class="small">• 1회는 인터벌로: 빠르게 1분 + 천천히 2분 × 6~7번 (심박수 ${plan.hr.high[0]}~${plan.hr.high[1]}까지)</div>` : ''}</div>`;
+    return `<div class="wk ${open ? 'open' : ''} ${w.week === cur ? 'cur' : ''}" style="border-left-color:${ph.color}">
+      <div class="wh"><span class="wn">${w.week}주차</span><span class="muted small">${dstr(w.from)}~${dstr(w.to)}</span><b class="we">${f1(w.expect)}${plan.unit}</b><span class="chev">›</span></div>
+      <div class="wsum small">🍱 ${w.kcal.toLocaleString()}kcal · 단백질 ${w.protein}g &nbsp;🏋️ 근력 ${W.S.days}회 · 유산소 ${W.C.total}분${w.deload ? ' <span class="pill sm low">디로드</span>' : ''}${w.newBlock ? ' <span class="pill sm">🔄 새 동작</span>' : ''}${w.check ? ' <span class="pill sm">📏 인바디 측정</span>' : ''}</div>
+      <div class="wtip small">💡 ${esc(w.tip)}</div>
+      <div class="wb">
+        ${plan.kind !== 'loss' && plan.kind !== 'gainw' ? `<div class="small muted">예상 체중 약 ${f1(w.expW)}kg</div>` : ''}
+        <div class="small"><b>식단</b> · ${esc(w.diet)}</div>
+        <div class="small"><b>운동 요일</b> · 근력 ${W.days} / 유산소 ${W.cdays}</div>
+        ${ex}${cardio}
+      </div></div>`;
+  }
+
   views.goal = {
     async html(arg) {
       const r = latest();
       if (!r) return `<h2 class="title">목표 설정</h2>` + emptyRecord();
       if (S.goal && arg !== 'edit') {
-        const plan = OF.makePlan(S.goal);
+        const plan = OF.makePlan(S.goal, prefs().activity);
         if (plan.err) return `<div class="card err">${esc(plan.err)}</div><a href="#goal/edit" class="btn">목표 다시 정하기</a>`;
         const pg = OF.goalProgress(S.goal, plan, S.records);
         const c = plan.chk;
-        const status = pg.status === 'ahead' ? '<span class="pill good">계획대로 잘 가고 있어요 👏</span>' : pg.status === 'behind' ? '<span class="pill warn">계획보다 조금 느려요. 이번 주 미션에 집중!</span>' : '<span class="pill">새 인바디를 입력하면 진행 상황이 보여요</span>';
+        const status = pg.status === 'ahead' ? '<span class="pill good">계획대로 잘 가고 있어요 👏</span>' : pg.status === 'behind' ? '<span class="pill warn">계획보다 조금 느려요. 이번 주 포인트를 확인하세요!</span>' : '<span class="pill">새 인바디를 입력하면 진행 상황이 보여요</span>';
         return `
         <div class="row"><h2 class="title">나의 목표</h2><a href="#goal/edit" class="btn sm ghost">수정</a></div>
         <div class="card goal-sum">
@@ -422,12 +439,11 @@
           <div class="row small"><span>달성률 ${pg.done}%</span><span>${pg.actual != null ? `현재 ${f1(pg.actual)}${plan.unit}` : ''} · 이번 주 예상 ${f1(pg.expect)}${plan.unit}</span></div>
           <div class="center">${status}</div>
         </div>
-        <h3 class="sec">단계별 전략</h3>
+        <h3 class="sec">${plan.kindLabel} 목표 전략</h3>
         ${plan.phases.map((p) => `<div class="card phase" style="border-left-color:${p.color}"><div class="row"><b>${p.name}</b><span class="muted small">${p.weeks}주</span></div><p class="small">${p.desc}</p></div>`).join('')}
-        <h3 class="sec">주차별 계획</h3>
-        <div class="card nopad"><table class="plan"><thead><tr><th>주차</th><th>기간</th><th>예상 ${plan.label}</th><th>이번 주 미션</th></tr></thead><tbody>
-          ${plan.rows.map((w) => `<tr class="${w.week === pg.week ? 'cur' : ''}"><td><span class="dot" style="background:${plan.phases[Math.min(w.phase, plan.phases.length - 1)] ? ['#3b82f6', '#12a150', '#a855f7'][w.phase] : '#999'}"></span>${w.week}</td><td>${dstr(w.from)}~${dstr(w.to)}</td><td><b>${f1(w.expect)}</b>${plan.unit}</td><td>${esc(w.mission)}${w.check ? ' <span class="pill sm">📏 인바디 측정</span>' : ''}</td></tr>`).join('')}
-        </tbody></table></div>
+        <h3 class="sec">주차별 계획 <span class="muted small">주차를 누르면 운동 루틴이 보여요</span></h3>
+        <div class="weeks">${plan.rows.map((w) => weekCard(w, plan, pg.week)).join('')}</div>
+        <details class="src"><summary>계획 기준 보기</summary><p>체중 감량: 하루 300→500kcal 적자, 유산소 주 150분에서 250분까지 증량(ACSM: 의미 있는 감량에 주 250분 이상, 감량 후 유지에 주 200~300분), 근력 주 2회 이상(WHO). 체중이 줄면 소비 칼로리도 비례해 줄어 매주 다시 계산. 체지방률: 작은 적자(-250~-400kcal) + 단백질 2.0g/kg(ISSN), 근력 주 3회 점진적 과부하, 주 1회 인터벌. 근육: +200~350kcal, 단백질 1.8g/kg을 하루 4번 나눠 섭취(ISSN), 부위별 주 10~20세트, RIR 1~3, 4~5주마다 디로드. 운동 동작은 4주 단위로 바뀌어요(같은 동작으로 무게 변화를 비교하기 위해). 칼로리는 기초대사량·성별 최소량(남 1,500 / 여 1,200kcal) 아래로 내려가지 않아요.</p></details>
         <button class="btn ghost block" id="del-goal">목표 삭제</button>`;
       }
       const an = OF.analyze(r);
@@ -450,6 +466,7 @@
       </form>`;
     },
     bind(arg) {
+      app.querySelectorAll('.wk .wh').forEach((h) => h.addEventListener('click', () => h.parentElement.classList.toggle('open')));
       const del = app.querySelector('#del-goal');
       if (del) del.addEventListener('click', async () => { if (!confirm('목표를 삭제할까요?')) return; await Store.personal().saveGoal(null); S.goal = null; go('goal/edit'); });
       const f = app.querySelector('#gf'); if (!f) return;
@@ -489,7 +506,7 @@
         const c = check(); if (!c) return;
         if (c.speed === 'fast' && !confirm('권장 속도보다 빠른 계획이에요. 그래도 이대로 시작할까요?')) return;
         const base = { gender: r.gender, age: r.age, height: r.height, weight: r.weight, smm: r.smm, fat: r.fat, pbf: r.pbf, visceral: r.visceral, bmr: r.bmr, measured_at: r.measured_at };
-        const goal = { type, target: Number(f.target.value), weeks: Number(f.weeks.value), startDate: f.startDate.value, base, createdAt: new Date().toISOString() };
+        const goal = { type, target: Number(f.target.value), weeks: Number(f.weeks.value), startDate: f.startDate.value, base, level: prefs().level, createdAt: new Date().toISOString() };
         await busy(f.querySelector('[type=submit]'), async () => {
           try { S.goal = await Store.personal().saveGoal(goal); S.dir = null; toast('🎯 목표 계획이 만들어졌어요!'); go('goal'); } catch (err) { toast('저장 실패: ' + Store.krError(err)); }
         });
