@@ -46,7 +46,7 @@
    두 개를 복사 → `js/config.js`에 붙여넣기 → GitHub에서도 같은 파일 수정(연필 아이콘) 후 Commit
    ⚠️ `service_role`/`secret` 키는 절대 넣지 마세요.
 
-### 3단계 · Gemini API 키 (사진 판독 + AI 코치)
+### 3단계 · Gemini API 키 (결과지 사진 판독)
 1. https://aistudio.google.com/apikey → **Create API key** → 복사
 
 ### 4단계 · Vercel 배포
@@ -77,7 +77,6 @@ js/logic.js         인바디 분석 · 칼로리 · 운동 · 목표 계획 계
 js/store.js         로그인 · 저장 · 게시판 (Supabase / 체험모드)
 js/app.js           각 화면
 api/analyze.js      결과지 사진 판독 (Gemini, 서버에서 실행)
-api/coach.js        AI 코치 한마디 (Gemini, 서버에서 실행)
 supabase/schema.sql 데이터베이스 표 + 보안 규칙
 ```
 

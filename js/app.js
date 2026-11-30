@@ -360,10 +360,6 @@
       ${exSettingsHtml()}
       <div class="tabs"><button data-tab="diet" class="${S.tab === 'diet' ? 'on' : ''}">🍱 식단 처방</button><button data-tab="ex" class="${S.tab === 'ex' ? 'on' : ''}">🏋️ 운동 처방</button></div>
       <div id="rx"></div>
-      <div class="card ai">
-        <div class="row"><b>🤖 AI 코치 한마디</b><button class="btn sm" id="ai-btn">받아보기</button></div>
-        <div id="ai-out" class="ai-out">${S.aiText[r.id] ? esc(S.aiText[r.id]) : '<span class="muted small">내 결과를 바탕으로 AI가 응원과 실천 팁을 알려줘요.</span>'}</div>
-      </div>
       <div class="row gap"><a href="#goal" class="btn block">🎯 목표 세우기</a><button class="btn ghost block" id="share">💬 커뮤니티에 공유</button></div>
       <details class="src"><summary>처방 기준 보기</summary>
         <p>BMI: 대한비만학회 진료지침(2022) · 표준체중: BMI 22 기준(인바디 방식) · 칼로리: 인바디 기초대사량 또는 Katch-McArdle/Mifflin-St Jeor 공식 × 활동계수, 감량 시 하루 최대 500kcal 감소·기초대사량 이하 금지 · 단백질: ISSN 입장문(운동하는 성인 1.4~2.0g/kg) · 지방 15~30%, 탄수화물 최소 130g: 2025 한국인 영양소 섭취기준 · 운동: WHO 신체활동 지침(중강도 유산소 주 150~300분 + 근력 주 2일 이상), ACSM(중강도 = 최대심박수 64~76%, 최대심박수 = 208 − 0.7×나이) · 음식 열량: 식약처 식품영양성분 DB 참고 대략값</p>
@@ -386,21 +382,6 @@
       bindExSettings(() => { if (S.tab !== 'ex') { S.tab = 'ex'; app.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x.dataset.tab === 'ex')); } draw(); });
       app.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { S.tab = b.dataset.tab; app.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === b)); draw(); }));
       app.querySelector('#share').addEventListener('click', () => { S.shareRecord = r.id; go('write'); });
-      app.querySelector('#ai-btn').addEventListener('click', (e) => busy(e.currentTarget, async () => {
-        const out = app.querySelector('#ai-out');
-        try {
-          const nu = withGoal(OF.nutrition(r, an, S.dir, prefs().activity), r);
-          const res = await fetch('/api/coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-            gender: an.M ? '남성' : '여성', age: an.age, height: an.height, weight: an.weight, bmi: an.bmi, pbf: an.pbf, smm: an.smm, visceral: an.visceral,
-            type: an.typeInfo.name, direction: OF.DIRS[S.dir].name, kcal: nu.kcal, protein: nu.protein,
-            goal: S.goal ? `${OF.GOAL_TYPES[S.goal.type].name} ${S.goal.target}${OF.GOAL_TYPES[S.goal.type].unit}, ${S.goal.weeks}주` : '없음',
-            trend: S.records.length > 1 ? `이전 대비 체중 ${f1(r.weight - S.records[S.records.length - 2].weight)}kg` : '첫 측정'
-          }) });
-          const j = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(j.error || '서버 오류');
-          S.aiText[r.id] = j.text; out.textContent = j.text;
-        } catch (err) { out.innerHTML = `<span class="err">AI 코치를 불러오지 못했어요: ${esc(err.message)}${location.protocol === 'file:' || /404|405|Failed/.test(err.message) ? ' (배포 후 GEMINI_API_KEY 설정 필요)' : ''}</span>`; }
-      }));
     }
   };
 
