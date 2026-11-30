@@ -12,6 +12,7 @@ export default async function handler(req, res) {
   const prompt = `이 이미지는 인바디(InBody) 등 체성분 분석기 결과지입니다. 결과지에 인쇄된 '측정값'만 읽어서 JSON으로 답하세요.
 - weight: 체중(kg), smm: 골격근량(kg), fat: 체지방량(kg), pbf: 체지방률(%), visceral: 내장지방레벨(정수),
   bmr: 기초대사량(kcal), height: 키(cm), age: 나이, gender: 남성이면 "M", 여성이면 "F", measured_at: 측정일 "YYYY-MM-DD"
+- seg: '부위별 근육분석'의 표준 대비 % 값 (kg 아님). ra 오른팔, la 왼팔, tr 몸통, rl 오른다리, ll 왼다리
 - 표준범위·그래프 눈금 숫자가 아니라 실제 측정값을 읽으세요.
 - 보이지 않거나 확실하지 않은 값은 null로 두세요. 추측하지 마세요.`;
 
@@ -26,7 +27,8 @@ export default async function handler(req, res) {
           gender: { type: 'STRING', nullable: true }, age: { type: 'NUMBER', nullable: true }, height: { type: 'NUMBER', nullable: true },
           weight: { type: 'NUMBER', nullable: true }, smm: { type: 'NUMBER', nullable: true }, fat: { type: 'NUMBER', nullable: true },
           pbf: { type: 'NUMBER', nullable: true }, visceral: { type: 'NUMBER', nullable: true }, bmr: { type: 'NUMBER', nullable: true },
-          measured_at: { type: 'STRING', nullable: true }
+          measured_at: { type: 'STRING', nullable: true },
+          seg: { type: 'OBJECT', nullable: true, properties: { ra: { type: 'NUMBER', nullable: true }, la: { type: 'NUMBER', nullable: true }, tr: { type: 'NUMBER', nullable: true }, rl: { type: 'NUMBER', nullable: true }, ll: { type: 'NUMBER', nullable: true } } }
         }
       }
     }
@@ -48,6 +50,11 @@ export default async function handler(req, res) {
     FIELDS.forEach((k) => { const v = Number(raw[k]); data[k] = raw[k] != null && isFinite(v) && v > 0 ? v : null; });
     data.gender = raw.gender === 'M' || raw.gender === 'F' ? raw.gender : null;
     data.measured_at = typeof raw.measured_at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.measured_at) ? raw.measured_at : null;
+    if (raw.seg && typeof raw.seg === 'object') {
+      const seg = {};
+      ['ra', 'la', 'tr', 'rl', 'll'].forEach((k) => { const v = Number(raw.seg[k]); if (raw.seg[k] != null && isFinite(v) && v >= 40 && v <= 200) seg[k] = v; });
+      if (Object.keys(seg).length) data.seg = seg;
+    }
     return res.status(200).json({ data });
   } catch (e) {
     return res.status(500).json({ error: '서버 오류: ' + e.message });

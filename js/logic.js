@@ -231,10 +231,112 @@
     return t;
   };
 
+  // ---------- 부위별 근육 분석 (인바디 '부위별 근육분석'의 % 값) ----------
+  OF.analyzeSeg = function (seg) {
+    if (!seg) return null;
+    const g = (k) => (seg[k] == null || seg[k] === '' || isNaN(seg[k]) ? null : Number(seg[k]));
+    const v = { ra: g('ra'), la: g('la'), tr: g('tr'), rl: g('rl'), ll: g('ll') };
+    if (Object.values(v).every((x) => x == null)) return null;
+    const avg = (a, b) => (a != null && b != null ? (a + b) / 2 : a != null ? a : b);
+    const arm = avg(v.ra, v.la), leg = avg(v.rl, v.ll), tr = v.tr;
+    const cat = (p) => (p == null ? null : p < 90 ? { label: '부족', lv: 'low' } : p <= 110 ? { label: '표준', lv: 'ok' } : { label: '발달', lv: 'good' });
+    const weak = { arm: arm != null && arm < 90, leg: leg != null && leg < 90, trunk: tr != null && tr < 90 };
+    const strong = { arm: arm != null && arm > 110, leg: leg != null && leg > 110, trunk: tr != null && tr > 110 };
+    const imb = { arm: v.ra != null && v.la != null && Math.abs(v.ra - v.la) >= 10, leg: v.rl != null && v.ll != null && Math.abs(v.rl - v.ll) >= 10 };
+    const weaker = { arm: imb.arm ? (v.ra < v.la ? '오른팔' : '왼팔') : null, leg: imb.leg ? (v.rl < v.ll ? '오른다리' : '왼다리') : null };
+    const parts = OF.SEG.map((s) => ({ ...s, pct: v[s.k], cat: cat(v[s.k]) }));
+    const notes = [];
+    if (weak.leg) notes.push(`다리 근육이 표준보다 부족해요 (평균 ${r1(leg)}%). 하체는 몸 전체 근육의 큰 부분이라 늘리면 기초대사량에도 도움이 돼요.`);
+    if (weak.arm) notes.push(`팔 근육이 표준보다 부족해요 (평균 ${r1(arm)}%).`);
+    if (weak.trunk) notes.push(`몸통 근육이 표준보다 부족해요 (${r1(tr)}%). 자세와 허리 건강을 위해 코어 운동이 필요해요.`);
+    if (imb.arm) notes.push(`팔 좌우 차이가 커요 (오른 ${v.ra}% / 왼 ${v.la}%). ${weaker.arm}이 약해요.`);
+    if (imb.leg) notes.push(`다리 좌우 차이가 커요 (오른 ${v.rl}% / 왼 ${v.ll}%). ${weaker.leg}가 약해요.`);
+    if (strong.leg && weak.arm) notes.push('하체에 비해 상체가 약한 편이에요.');
+    if (strong.arm && weak.leg) notes.push('상체에 비해 하체가 약한 편이에요.');
+    if (!notes.length) notes.push('부위별 근육 균형이 좋아요.');
+    return { v, arm, leg, tr, parts, weak, strong, imb, weaker, notes };
+  };
+
+  // ---------- 공통 운동 선택기: 장소·불편 부위·레벨·부위별 근육·좌우 균형 반영 ----------
+  const EQ_OK = { home: ['body', 'band'], db: ['body', 'band', 'db'], gym: ['body', 'band', 'db', 'gym'] };
+  OF.buildRoutine = function (slots, o) {
+    const lv = o.lv || 'b', place = o.place || 'home', pain = o.pain || [], sa = o.sa, rand = o.rand;
+    const used = o.used || [];
+    const ok = (e, strictLv) => EQ_OK[place].includes(e.eq) && !e.avoid.some((x) => pain.includes(x)) && (!strictLv || e.lv === 'a' || e.lv === lv);
+    const pick = (part, armOnly) => {
+      const base = (e) => e.part === part && !used.includes(e) && !(armOnly && e.noArm);
+      let pool = OF.EXERCISES.filter((e) => base(e) && ok(e, true));
+      if (!pool.length) pool = OF.EXERCISES.filter((e) => base(e) && ok(e, false));
+      if (!pool.length) return null;
+      pool = shuffle(pool, rand);
+      // 장비가 있으면 장비 동작을 먼저 (중급)
+      const pref = place === 'gym' ? ['gym', 'db'] : place === 'db' && lv === 'i' ? ['db'] : [];
+      if (pref.length && rand() < 0.75) pool.sort((a, b) => pref.includes(b.eq) - pref.includes(a.eq));
+      // 좌우 불균형이면 한쪽씩 하는 동작 우선
+      const region = part === 'lower' ? 'leg' : part === 'push' || part === 'pull' ? 'arm' : null;
+      if (sa && region && sa.imb[region]) pool.sort((a, b) => !!b.uni - !!a.uni);
+      used.push(pool[0]);
+      return pool[0];
+    };
+    const out = [];
+    slots.forEach((s) => {
+      const part = typeof s === 'string' ? s : s.part;
+      const e = pick(part, s.focus === '팔 보강');
+      if (e) out.push({ ...e, focus: s.focus || null, uniNote: e.uni && sa && ((part === 'lower' && sa.imb.leg) || (part !== 'lower' && part !== 'core' && sa.imb.arm)) ? `약한 쪽(${part === 'lower' ? sa.weaker.leg : sa.weaker.arm})부터 시작해서 양쪽 같은 횟수` : null });
+    });
+    return out;
+  };
+  // 부위별 근육에 따라 슬롯 조정
+  OF.slotsFor = function (kind, sa, variant) {
+    let full = ['lower', 'push', 'pull', 'core', 'lower'];
+    let up = ['push', 'pull', 'push', 'pull', 'core'];
+    let lo = ['lower', 'lower', 'lower', 'core'];
+    if (sa) {
+      if (sa.weak.arm && sa.strong.leg) full = ['lower', 'push', 'pull', 'core'];
+      if (sa.weak.leg) { full.push({ part: 'lower', focus: '다리 보강' }); lo.push({ part: 'lower', focus: '다리 보강' }); }
+      if (sa.weak.arm) { const p = variant === 'B' ? 'push' : 'pull'; full.push({ part: p, focus: '팔 보강' }); up.push({ part: p === 'push' ? 'pull' : 'push', focus: '팔 보강' }); }
+      if (sa.weak.trunk) { full.push({ part: 'core', focus: '몸통 보강' }); lo.push({ part: 'core', focus: '몸통 보강' }); }
+    }
+    return kind === 'upper' ? up : kind === 'lower' ? lo : full;
+  };
+  OF.cardioPick = function (o) {
+    const pain = o.pain || [], heavy = (o.bmi || 0) >= 30, lv = o.lv || 'b';
+    let list = OF.CARDIO_LIB.filter((c) => !c.avoid.some((x) => pain.includes(x)) && (c.where === 'all' || (c.where === 'gym' && o.place === 'gym') || c.where === 'pool'));
+    if (heavy || pain.includes('knee') || lv === 'b') list = list.filter((c) => c.impact !== 'high');
+    if (heavy) list = list.filter((c) => c.impact !== 'mid');
+    if (!heavy && !pain.includes('knee')) list = list.filter((c) => c.where !== 'pool');
+    list = shuffle(list, o.rand);
+    list.sort((a, b) => ['none', 'low', 'mid', 'high'].indexOf(a.impact) - ['none', 'low', 'mid', 'high'].indexOf(b.impact)); // 충격 적은 것 먼저
+    let interval;
+    if (o.place === 'gym') interval = { name: '실내 자전거 인터벌', how: '빠르게 1분 + 천천히 2분 × 6~7번' };
+    else if (!heavy && !pain.includes('knee') && lv === 'i') interval = { name: '걷기-달리기 인터벌', how: '가볍게 달리기 1분 + 걷기 2분 × 6~7번' };
+    else interval = { name: '빠르게 걷기 인터벌', how: '아주 빠르게 걷기 1분 + 보통 걷기 2분 × 6~7번 (오르막이면 더 좋아요)' };
+    return { list, interval };
+  };
+  OF.personalNotes = function (o) {
+    const n = [];
+    const pain = o.pain || [];
+    n.push(`운동 장소: ${OF.PLACES[o.place || 'home']} — 이 장비로 할 수 있는 동작만 넣었어요.`);
+    if (pain.includes('knee')) n.push('무릎: 깊은 스쿼트·런지·계단·달리기를 빼고 브릿지·의자 스쿼트·걷기처럼 무릎 부담이 적은 동작으로 바꿨어요.');
+    if (pain.includes('back')) n.push('허리: 데드리프트·슈퍼맨·일반 플랭크를 빼고 데드버그·버드독·맥길 컬업 같은 허리 부담 적은 코어 운동으로 바꿨어요.');
+    if (pain.includes('shoulder')) n.push('어깨: 머리 위로 미는 동작·푸시업을 빼고 플로어 프레스·밴드 동작처럼 범위가 안전한 동작으로 바꿨어요.');
+    if ((o.bmi || 0) >= 30) n.push(`BMI ${o.bmi}: 관절 보호를 위해 달리기·줄넘기·계단 대신 걷기·자전거·수영 같은 충격 적은 유산소로 했어요.`);
+    if (o.sa) {
+      if (o.sa.weak.leg) n.push('다리 근육 부족 → 하체 동작을 1개 더 넣었어요.');
+      if (o.sa.weak.arm) n.push('팔 근육 부족 → 팔(밀기·당기기) 동작을 1개 더 넣었어요.');
+      if (o.sa.weak.trunk) n.push('몸통 근육 부족 → 코어 동작을 1개 더 넣었어요.');
+      if (o.sa.imb.arm || o.sa.imb.leg) n.push('좌우 차이 → 한쪽씩 하는 동작을 우선 넣었어요. 약한 쪽부터 시작해 같은 횟수만 해요.');
+    }
+    if (pain.length) n.push('통증이 생기면 바로 멈추고, 계속 아프면 전문가(의사·물리치료사)와 상담하세요.');
+    return n;
+  };
+
   // ---------- 3. 운동 처방 ----------
   const DAY_NAMES = ['월', '화', '수', '목', '금', '토', '일'];
   OF.DAY_NAMES = DAY_NAMES;
-  OF.exercisePlan = function (an, dir, level, seed) {
+  OF.exercisePlan = function (an, dir, level, seed, po) {
+    po = po || {};
+    const sa = OF.analyzeSeg(po.seg);
     const lv = level === 'intermediate' ? 'i' : 'b';
     const age = an.age || 30;
     const hrMax = Math.round(208 - 0.7 * age);
@@ -250,21 +352,18 @@
     const reps = lv === 'b' ? '12~15회' : dir === 'gain' ? '8~12회' : '10~12회';
     const rest = lv === 'b' ? '60~90초' : dir === 'gain' ? '90~120초' : '60~90초';
     const rand = rng(seed);
-    const pool = (part) => OF.EXERCISES.filter((e) => e.part === part && (e.lv === 'a' || e.lv === lv));
     const routine = (variant) => {
       const r2 = rng(seed + variant);
-      const pk = (part) => shuffle(pool(part), r2)[0];
-      const list = [pk('lower'), pk('push'), pk('pull'), pk('core')];
-      const extra = shuffle(pool('lower').concat(pool('full')), r2).find((e) => !list.includes(e));
-      if (extra) list.push(extra);
-      return list.map((e) => ({ ...e, sets: e.part === 'core' ? (lv === 'b' ? '2~3세트' : '3세트') : sets, reps: e.part === 'core' && /플랭크/.test(e.name) ? (lv === 'b' ? '20~30초' : '30~60초') : reps }));
+      const list = OF.buildRoutine(OF.slotsFor('full', sa, variant), { lv, place: po.place, pain: po.pain, sa, rand: r2 });
+      return list.map((e) => ({ ...e, sets: e.part === 'core' ? (lv === 'b' ? '2~3세트' : '3세트') : sets, reps: e.part === 'core' && /플랭크|컬업/.test(e.name) ? (lv === 'b' ? '20~30초' : '30~60초') : reps }));
     };
-    const cardioList = shuffle(OF.CARDIO[lv], rand).concat(shuffle(OF.CARDIO.b, rand));
+    const cp = OF.cardioPick({ place: po.place, pain: po.pain, bmi: an.bmi, lv, rand });
+    const cardioList = cp.list;
     let ci = 0, si = 0, aerobic = 0;
     const days = T.map((code, i) => {
       if (code === 'S') { const v = si++ % 2 === 0 ? 'A' : 'B'; return { day: DAY_NAMES[i], kind: 'strength', title: `근력 루틴 ${v}`, items: routine(v), min: lv === 'b' ? 30 : 45 }; }
       if (code === 'C' || code === 'L' || code === 'c' || code === 'I') {
-        const c = code === 'I' ? OF.CARDIO.i[0] : cardioList[ci++ % cardioList.length];
+        const c = code === 'I' ? cp.interval : cardioList[ci++ % cardioList.length];
         const min = code === 'L' ? baseMin + 15 : code === 'c' ? 20 : baseMin;
         aerobic += min;
         return { day: DAY_NAMES[i], kind: 'cardio', title: code === 'L' ? '긴 유산소' : code === 'c' ? '가벼운 유산소' : code === 'I' ? '인터벌 유산소' : '유산소', items: [{ name: c.name, how: c.how, reps: `${min}분`, sets: code === 'c' ? '편한 강도' : `심박수 ${zone[0]}~${zone[1]}` }], min };
@@ -272,7 +371,7 @@
       return { day: DAY_NAMES[i], kind: 'rest', title: '휴식 · 스트레칭', items: [{ name: '전신 스트레칭 10분', how: '목·어깨·허리·허벅지 앞뒤를 20~30초씩 늘려요.', reps: '10분', sets: '' }], min: 10 };
     });
     // 근력 수행 시간의 절반 정도를 중강도 활동으로 인정하지 않고, 유산소만 합산
-    return { days, hrMax, zone, aerobic, sets, reps, rest, strengthDays: days.filter((d) => d.kind === 'strength').length };
+    return { days, hrMax, zone, aerobic, sets, reps, rest, strengthDays: days.filter((d) => d.kind === 'strength').length, sa, notes: OF.personalNotes({ ...po, bmi: an.bmi, sa }) };
   };
 
   // ---------- 4. 목표 & 기간별 계획 ----------
@@ -377,46 +476,41 @@
   };
   PLAN_KIND.gainw = { ...PLAN_KIND.muscle, label: '체중' };
 
-  function pickEx(part, lv, rand, used) {
-    const list = shuffle(OF.EXERCISES.filter((e) => e.part === part && (e.lv === 'a' || e.lv === lv) && !used.includes(e)), rand);
-    const e = list[0]; if (e) used.push(e); return e;
-  }
-
   // 한 주의 운동 루틴
   function weekWorkout(kind, ph, w, info) {
     const { lv, hr, deload, intervalOn } = info;
     const block = Math.floor((w - 1) / 4); // 같은 동작으로 4주 진행 → 무게 비교 가능
     const rand = rng(info.seed + '#' + block + lv);
-    const used = [];
-    const full = () => ['lower', 'push', 'pull', 'core', 'lower'].map((p) => pickEx(p, lv, rand, used)).filter(Boolean);
+    const bo = { lv, place: info.place, pain: info.pain, sa: info.sa, rand, used: [] };
+    const cp = OF.cardioPick({ place: info.place, pain: info.pain, bmi: info.bmi, lv, rand });
+    const cnames = cp.list.slice(0, 3).map((c) => c.name);
     let S, C;
     if (kind === 'loss') {
       S = ph === 0 ? { days: 2, sets: '2세트', reps: '12~15회', rest: '60초' } : { days: ph === 1 && info.late ? 3 : 2, sets: '3세트', reps: '10~12회', rest: '60~90초' };
       const total = ph === 0 ? 90 + 30 * (w - 1) : ph === 1 ? Math.min(250, 150 + 20 * (w - info.p1 - 1)) : 220;
       const days = total >= 200 ? 5 : total >= 150 ? 4 : 3;
-      C = { days, min: Math.round(total / days / 5) * 5, total, kind: '중강도', zone: hr.mod, names: ph === 0 ? ['빠르게 걷기', '실내 자전거'] : ['빠르게 걷기', '실내 자전거', '일립티컬', '수영'] };
+      C = { days, min: Math.round(total / days / 5) * 5, total, kind: '중강도', zone: hr.mod, names: cnames };
     } else if (kind === 'fat') {
       S = ph === 0 ? { days: 3, sets: '2세트', reps: '12~15회', rest: '60초' } : { days: 3, sets: ph === 1 && info.late ? '4세트' : '3세트', reps: '8~12회', rest: '60~90초' };
       const total = ph === 0 ? 75 : ph === 1 ? 120 + (info.late ? 30 : 0) : 150;
-      C = { days: 3, min: Math.round(total / 3 / 5) * 5, total, kind: '중강도', zone: hr.mod, names: ['빠르게 걷기', '실내 자전거', '계단 오르기'], interval: intervalOn };
+      C = { days: 3, min: Math.round(total / 3 / 5) * 5, total, kind: '중강도', zone: hr.mod, names: cnames, interval: intervalOn ? cp.interval : null };
     } else {
       S = ph === 0 ? { days: 3, sets: '2~3세트', reps: '10~12회', rest: '60~90초' } : ph === 1 ? { days: 4, sets: deload ? '2세트 (디로드)' : '3~4세트', reps: '6~12회 (RIR 1~3)', rest: '90~120초' } : { days: 4, sets: '3세트', reps: '8~12회', rest: '90초' };
-      C = { days: 2, min: ph === 2 ? 25 : 20, total: ph === 2 ? 50 : 40, kind: '가벼운 강도', zone: hr.low, names: ['빠르게 걷기', '실내 자전거'] };
+      C = { days: 2, min: ph === 2 ? 25 : 20, total: ph === 2 ? 50 : 40, kind: '가벼운 강도', zone: hr.low, names: cnames };
     }
     let routines;
     if (S.days === 4) {
-      const up = ['push', 'pull', 'push', 'pull', 'core'].map((p) => pickEx(p, lv, rand, used)).filter(Boolean);
-      const lo = ['lower', 'lower', 'lower', 'core'].map((p) => pickEx(p, lv, rand, used)).filter(Boolean);
-      routines = [{ t: '상체', list: up }, { t: '하체', list: lo }];
+      routines = [{ t: '상체', list: OF.buildRoutine(OF.slotsFor('upper', info.sa, 'A'), bo) }, { t: '하체', list: OF.buildRoutine(OF.slotsFor('lower', info.sa, 'A'), bo) }];
     } else {
-      routines = [{ t: '전신', list: full() }];
+      routines = [{ t: '전신', list: OF.buildRoutine(OF.slotsFor('full', info.sa, w % 2 ? 'A' : 'B'), bo) }];
     }
     const days = S.days === 4 ? '월(상체)·화(하체)·목(상체)·금(하체)' : S.days === 3 ? '월·수·금' : '월·목';
     const cdays = C.days >= 5 ? '화·수·목·토·일 중' : C.days === 4 ? '화·수·토·일' : C.days === 3 ? '화·목·토' : '수·토';
     return { S, C, routines, days, cdays, block };
   }
 
-  OF.makePlan = function (goal, activity) {
+  OF.makePlan = function (goal, activity, po) {
+    po = po || {};
     const chk = OF.checkGoal(goal.base, goal);
     if (!chk.ok) return { err: chk.err };
     const base = goal.base;
@@ -445,7 +539,8 @@
     const perKg = { loss: 1.6, fat: 2.0, muscle: 1.8, gainw: 1.8 }[kind];
     const age = an.age || 30, hrMax = 208 - 0.7 * age;
     const hr = { mod: [Math.round(hrMax * 0.64), Math.round(hrMax * 0.76)], low: [Math.round(hrMax * 0.57), Math.round(hrMax * 0.64)], high: [Math.round(hrMax * 0.77), Math.round(hrMax * 0.9)] };
-    const userLv = goal.level || 'beginner';
+    const userLv = po.level || goal.level || 'beginner';
+    const sa = OF.analyzeSeg(po.seg || base.seg);
     const smmGainToWeight = 2; // 골격근 1kg 늘 때 체중은 수분·지방 포함 약 2kg 늘어나는 것으로 근사
 
     const rows = [];
@@ -485,12 +580,12 @@
       const lv = ph === 0 ? 'b' : userLv === 'intermediate' || late || ph === 2 ? 'i' : 'b';
       const deload = (kind === 'muscle' || kind === 'gainw') && ph === 1 && inP2 >= 4 && inP2 % 5 === 4 && w !== weeks;
       const intervalOn = kind === 'fat' && ph >= 1 && inP2 >= 2;
-      const wo = weekWorkout(kind === 'gainw' ? 'muscle' : kind, ph, w, { lv, hr, deload, intervalOn, late, p1, seed: goal.startDate + kind });
+      const wo = weekWorkout(kind === 'gainw' ? 'muscle' : kind, ph, w, { lv, hr, deload, intervalOn, late, p1, seed: goal.startDate + kind, place: po.place, pain: po.pain, sa, bmi: an.bmi });
 
       // 이번 주 포인트 (목표·단계별로 다른 내용, 순서대로)
       let tip;
       if (deload) tip = '디로드 주간: 세트 수를 절반으로 줄여 쌓인 피로를 풀어요. 쉬고 나면 다음 주에 더 강해져요.';
-      else if (kind === 'fat' && ph >= 1 && inP2 === 2) tip = '이번 주부터 인터벌 유산소를 주 1회 넣어요 (빠르게 1분 + 천천히 2분 × 6~7번).';
+      else if (kind === 'fat' && ph >= 1 && inP2 === 2) tip = `이번 주부터 인터벌 유산소를 주 1회 넣어요: ${wo.C.interval ? wo.C.interval.name + ' (' + wo.C.interval.how + ')' : '빠르게 1분 + 천천히 2분 × 6~7번'}.`;
       else if (kind === 'loss' && ph === 1 && w > p1 + 1 && Math.abs(Math.round(tdeeW) - Math.round(tdee0)) >= 50 && tipIdx[1] === 3) { tip = K.tips[1][3] + ` (시작 ${Math.round(tdee0)} → 지금 약 ${Math.round(tdeeW)}kcal)`; tipIdx[1]++; }
       else { const arr = K.tips[ph]; tip = arr[tipIdx[ph] % arr.length]; tipIdx[ph]++; }
 
@@ -506,7 +601,7 @@
     return {
       chk, kind, kindLabel: K.label, hr,
       phases: K.phases.map((p, i) => ({ ...p, weeks: [p1, p2, p3][i] })).filter((p) => p.weeks > 0),
-      rows, end, unit: OF.GOAL_TYPES[goal.type].unit, label: OF.GOAL_TYPES[goal.type].name, tdee0, allPhases: K.phases
+      rows, end, unit: OF.GOAL_TYPES[goal.type].unit, label: OF.GOAL_TYPES[goal.type].name, tdee0, allPhases: K.phases, sa, notes: OF.personalNotes({ ...po, bmi: an.bmi, sa })
     };
   };
 

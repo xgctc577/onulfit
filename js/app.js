@@ -21,7 +21,29 @@
   }
   function go(h) { if (location.hash === '#' + h) render(); else location.hash = h; }
   async function busy(btn, fn) { const t = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>'; try { return await fn(); } finally { btn.disabled = false; btn.innerHTML = t; } }
-  const prefs = () => ({ activity: Number(S.profile.activity) || 1.375, level: S.profile.level || 'beginner' });
+  const prefs = () => ({ activity: Number(S.profile.activity) || 1.375, level: S.profile.level || 'beginner', place: S.profile.place || 'home', pain: String(S.profile.pain || '').split(',').filter(Boolean) });
+  const po = (rec) => { const p = prefs(); return { place: p.place, pain: p.pain, level: p.level, seg: rec && rec.seg }; };
+  async function savePrefs(obj) { Object.assign(S.profile, obj); try { S.profile = await Store.personal().saveProfile(obj); } catch (e) { } }
+  function exSettingsHtml() {
+    const p = prefs();
+    return `<div class="card form exset">
+      <div class="fh">🏋️ 운동 맞춤 설정</div>
+      <label>운동 장소<select id="ex-place">${Object.entries(OF.PLACES).map(([k, t]) => `<option value="${k}" ${k === p.place ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label>불편한 부위 <small>(있으면 눌러서 선택 — 그 부위에 부담 주는 동작을 빼요)</small></label>
+      <div class="chips" id="ex-pain">${Object.entries(OF.PAINS).map(([k, t]) => `<button type="button" data-p="${k}" class="${p.pain.includes(k) ? 'on' : ''}">${t}</button>`).join('')}</div>
+    </div>`;
+  }
+  function bindExSettings(onChange) {
+    const pl = app.querySelector('#ex-place'); if (!pl) return;
+    pl.addEventListener('change', async () => { await savePrefs({ place: pl.value }); onChange(); });
+    app.querySelectorAll('#ex-pain button').forEach((b) => b.addEventListener('click', async () => {
+      b.classList.toggle('on');
+      const v = [...app.querySelectorAll('#ex-pain button.on')].map((x) => x.dataset.p).join(',');
+      await savePrefs({ pain: v }); onChange();
+    }));
+  }
+  const notesHtml = (notes) => `<div class="card pnotes"><b>🎯 내 정보에 맞춘 점</b><ul class="notes">${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
+  const exItem = (e) => `${e.focus ? ` <span class="pill sm low">${esc(e.focus)}</span>` : ''}${e.uni ? ' <span class="pill sm">한쪽씩</span>' : ''}`;
 
   async function loadData() {
     const P = Store.personal();
@@ -87,7 +109,7 @@
       const an = OF.analyze(r);
       const dir = S.goal ? goalDir(S.goal) : an.dir;
       const nu = OF.nutrition(r, an, dir, prefs().activity);
-      const ex = OF.exercisePlan(an, dir, prefs().level, (Store.user ? Store.user.id : 'g') + weekKey());
+      const ex = OF.exercisePlan(an, dir, prefs().level, (Store.user ? Store.user.id : 'g') + weekKey(), po(r));
       const today = ex.days[todayIdx()];
       const prev = S.records[S.records.length - 2];
       const dlt = (k) => { if (!prev || r[k] == null || prev[k] == null) return ''; const d = r[k] - prev[k]; return `<em class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '▲' : d < 0 ? '▼' : ''}${f1(Math.abs(d))}</em>`; };
@@ -96,7 +118,7 @@
       const streak = calcStreak(all);
       let goalBox = '';
       if (S.goal) {
-        const plan = OF.makePlan(S.goal, prefs().activity);
+        const plan = OF.makePlan(S.goal, prefs().activity, po(latest()));
         if (!plan.err) {
           const pg = OF.goalProgress(S.goal, plan, S.records);
           goalBox = `<a href="#goal" class="card link">
@@ -183,6 +205,10 @@
           <label>내장지방 레벨 <small>(선택)</small><input name="visceral" type="number" step="1" inputmode="numeric" placeholder="예) 8"></label>
           <label>기초대사량 kcal <small>(선택)</small><input name="bmr" type="number" inputmode="numeric" placeholder="예) 1350"></label>
         </div>
+        <details class="segbox"><summary>💪 부위별 근육 입력 <small>(선택 · 운동 처방이 더 정확해져요)</small></summary>
+          <p class="muted small">결과지 <b>'부위별 근육분석'</b> 칸의 막대 옆 <b>% 숫자</b>(표준 대비)를 넣어요. 예) 오른팔 92.5%</p>
+          <div class="grid2">${OF.SEG.map((sg) => `<label>${sg.t} (%)<input name="seg_${sg.k}" type="number" step="0.1" inputmode="decimal" placeholder="예) 95"></label>`).join('')}</div>
+        </details>
         <label>측정일<input name="measured_at" type="date" value="${todayStr()}"></label>
         <p class="muted small">* 체중은 필수예요. 골격근량과 체지방(량 또는 률)까지 넣으면 체형 분석이 정확해져요.</p>
         <div id="err" class="err"></div>
@@ -201,6 +227,8 @@
         e.preventDefault();
         const val = (k) => (f[k].value === '' ? null : Number(f[k].value));
         const rec = { gender, age: val('age'), height: val('height'), weight: val('weight'), smm: val('smm'), fat: val('fat'), pbf: val('pbf'), visceral: val('visceral'), bmr: val('bmr'), measured_at: f.measured_at.value || todayStr() };
+        const seg = {}; OF.SEG.forEach((sg) => { const x = val('seg_' + sg.k); if (x != null) seg[sg.k] = x; });
+        if (Object.keys(seg).length) rec.seg = seg;
         const err = [];
         if (!gender) err.push('성별을 선택하세요.');
         if (!rec.age || rec.age < 10 || rec.age > 100) err.push('나이를 확인하세요 (10~100).');
@@ -209,6 +237,7 @@
         if (rec.smm != null && (rec.smm < 8 || rec.smm > rec.weight * 0.7)) err.push('골격근량이 이상해요. 결과지를 다시 확인하세요.');
         if (rec.fat != null && (rec.fat < 1 || rec.fat >= rec.weight)) err.push('체지방량이 이상해요.');
         if (rec.pbf != null && (rec.pbf < 3 || rec.pbf > 65)) err.push('체지방률이 이상해요 (3~65%).');
+        if (rec.seg && Object.values(rec.seg).some((x) => x < 40 || x > 200)) err.push('부위별 근육 %는 40~200 사이여야 해요. kg이 아니라 % 값을 넣어 주세요.');
         if (rec.fat != null && rec.pbf != null && Math.abs((rec.fat / rec.weight) * 100 - rec.pbf) > 3) err.push('체지방량과 체지방률이 서로 맞지 않아요. 둘 중 하나만 넣어도 돼요.');
         app.querySelector('#err').innerHTML = err.map(esc).join('<br>');
         if (err.length) return;
@@ -241,6 +270,7 @@
       const d = j.data || {};
       const filled = [];
       ['age', 'height', 'weight', 'smm', 'fat', 'pbf', 'visceral', 'bmr'].forEach((k) => { if (d[k] != null && !isNaN(d[k])) { f[k].value = d[k]; f[k].classList.add('ai'); filled.push(k); } });
+      if (d.seg) { let any = false; OF.SEG.forEach((sg) => { const x = d.seg[sg.k]; if (x != null && !isNaN(x)) { f['seg_' + sg.k].value = x; f['seg_' + sg.k].classList.add('ai'); filled.push(sg.k); any = true; } }); if (any) app.querySelector('.segbox').open = true; }
       if (d.measured_at && /^\d{4}-\d{2}-\d{2}$/.test(d.measured_at)) f.measured_at.value = d.measured_at;
       if (d.gender === 'M' || d.gender === 'F') setGender(d.gender);
       msg.innerHTML = filled.length
@@ -297,6 +327,7 @@
         <div><span>내장지방</span><b>${an.visceral != null ? an.visceral : '-'}</b>${pill(an.visCat)}</div>
       </div>
       <div class="card"><b>🗣 쉽게 말하면</b><ul class="notes">${an.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>
+      ${(() => { const sa = OF.analyzeSeg(r.seg); if (!sa) return `<a href="#inbody" class="card link cta small">💪 부위별 근육(팔·다리·몸통 %)을 넣으면 약한 부위를 보강하는 운동을 짜 드려요 →</a>`; return `<div class="card"><b>💪 부위별 근육</b><div class="segs">${sa.parts.map((p) => `<div><span>${p.t}</span><b>${p.pct != null ? f1(p.pct) + '%' : '-'}</b>${pill(p.cat)}</div>`).join('')}</div><ul class="notes">${sa.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>`; })()}
 
       <h3 class="sec">맞춤 처방</h3>
       <div class="card form">
@@ -307,6 +338,7 @@
           <label>운동 경험<select id="lvl"><option value="beginner" ${prefs().level === 'beginner' ? 'selected' : ''}>처음이에요 (초보)</option><option value="intermediate" ${prefs().level === 'intermediate' ? 'selected' : ''}>꾸준히 해봤어요 (중급)</option></select></label>
         </div>
       </div>
+      ${exSettingsHtml()}
       <div class="tabs"><button data-tab="diet" class="${S.tab === 'diet' ? 'on' : ''}">🍱 식단 처방</button><button data-tab="ex" class="${S.tab === 'ex' ? 'on' : ''}">🏋️ 운동 처방</button></div>
       <div id="rx"></div>
       <div class="card ai">
@@ -322,7 +354,7 @@
     bind() {
       const r = S.cur; if (!r) return;
       const an = OF.analyze(r);
-      const draw = () => { app.querySelector('#rx').innerHTML = S.tab === 'diet' ? dietHtml(r, an) : exHtml(an); bindRx(); };
+      const draw = () => { app.querySelector('#rx').innerHTML = S.tab === 'diet' ? dietHtml(r, an) : exHtml(an, r); bindRx(); };
       const bindRx = () => {
         const sh = app.querySelector('#shuffle'); if (sh) sh.addEventListener('click', () => { S.mealShuffle++; draw(); });
         app.querySelectorAll('.day').forEach((d) => d.addEventListener('click', () => d.classList.toggle('open')));
@@ -332,6 +364,7 @@
       const savePref = async (k, v) => { S.profile[k] = v; draw(); try { S.profile = await Store.personal().saveProfile({ [k]: v }); } catch (e) { } };
       app.querySelector('#act').addEventListener('change', (e) => savePref('activity', Number(e.target.value)));
       app.querySelector('#lvl').addEventListener('change', (e) => savePref('level', e.target.value));
+      bindExSettings(() => { if (S.tab !== 'ex') { S.tab = 'ex'; app.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x.dataset.tab === 'ex')); } draw(); });
       app.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { S.tab = b.dataset.tab; app.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === b)); draw(); }));
       app.querySelector('#share').addEventListener('click', () => { S.shareRecord = r.id; go('write'); });
       app.querySelector('#ai-btn').addEventListener('click', (e) => busy(e.currentTarget, async () => {
@@ -377,8 +410,8 @@
     <div class="card"><b>🥢 식단 팁</b><ul class="notes">${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
   }
 
-  function exHtml(an) {
-    const ex = OF.exercisePlan(an, S.dir, prefs().level, (Store.user ? Store.user.id : 'g') + weekKey());
+  function exHtml(an, r) {
+    const ex = OF.exercisePlan(an, S.dir, prefs().level, (Store.user ? Store.user.id : 'g') + weekKey(), po(r));
     const ti = todayIdx();
     return `<div class="card">
       <div class="kpis three">
@@ -389,10 +422,11 @@
       ${ex.aerobic < 150 ? `<div class="note">유산소가 주 150분보다 적은 대신 근력 위주예요. 평소에 걷기(하루 7,000보 이상)로 채워 주세요.</div>` : ''}
       <p class="muted small">세트 사이 휴식 ${ex.rest}. "약간 힘들다" 정도(10점 중 5~6점)가 적당해요. 통증이 있으면 바로 멈추세요.</p>
     </div>
+    ${notesHtml(ex.notes)}
     <div class="week">${ex.days.map((d, i) => `
       <div class="day ${d.kind} ${i === ti ? 'today open' : ''}">
         <div class="dh"><span class="dn">${d.day}${i === ti ? ' · 오늘' : ''}</span><b>${d.title}</b><span class="muted small">${d.kind === 'rest' ? '' : '약 ' + d.min + '분'}</span><span class="chev">›</span></div>
-        <div class="db">${d.items.map((it) => `<div class="exi"><div class="row"><b>${esc(it.name)}</b><span class="small">${esc(it.sets)}${it.sets && it.reps ? ' · ' : ''}${esc(it.reps)}</span></div><div class="small">${esc(it.how)}</div>${it.tip ? `<div class="small tip">👉 ${esc(it.tip)}</div>` : ''}</div>`).join('')}</div>
+        <div class="db">${d.items.map((it) => `<div class="exi"><div class="row"><b>${esc(it.name)}${exItem(it)}</b><span class="small">${esc(it.sets)}${it.sets && it.reps ? ' · ' : ''}${esc(it.reps)}</span></div><div class="small">${esc(it.how)}</div>${it.tip ? `<div class="small tip">👉 ${esc(it.tip)}</div>` : ''}${it.uniNote ? `<div class="small tip">↔️ ${esc(it.uniNote)}</div>` : ''}</div>`).join('')}</div>
       </div>`).join('')}</div>
     <p class="muted small center">루틴은 매주 조금씩 바뀌어요. 요일을 누르면 운동 방법이 보여요.</p>`;
   }
@@ -405,7 +439,7 @@
   function weekCard(w, plan, cur) {
     const W = w.workout, ph = plan.allPhases[w.phase];
     const open = w.week === cur || (cur < 1 && w.week === 1);
-    const ex = W.routines.map((r) => `<div class="exi"><b>${r.t} 루틴</b> <span class="small muted">${W.S.sets} × ${W.S.reps} · 휴식 ${W.S.rest}</span>${r.list.map((e) => `<div class="small">• <b>${esc(e.name)}</b> — ${esc(e.how)}</div>`).join('')}</div>`).join('');
+    const ex = W.routines.map((r) => `<div class="exi"><b>${r.t} 루틴</b> <span class="small muted">${W.S.sets} × ${W.S.reps} · 휴식 ${W.S.rest}</span>${r.list.map((e) => `<div class="small">• <b>${esc(e.name)}</b>${exItem(e)} — ${esc(e.how)}${e.uniNote ? ` <span class="tip">(${esc(e.uniNote)})</span>` : ''}</div>`).join('')}</div>`).join('');
     const cardio = `<div class="exi"><b>유산소</b> <span class="small muted">주 ${W.C.days}회 × ${W.C.min}분 = ${W.C.total}분 · ${W.C.kind} (심박수 ${W.C.zone[0]}~${W.C.zone[1]})</span><div class="small">• ${W.C.names.join(' / ')} 중 골라서</div>${W.C.interval ? `<div class="small">• 1회는 인터벌로: 빠르게 1분 + 천천히 2분 × 6~7번 (심박수 ${plan.hr.high[0]}~${plan.hr.high[1]}까지)</div>` : ''}</div>`;
     return `<div class="wk ${open ? 'open' : ''} ${w.week === cur ? 'cur' : ''}" style="border-left-color:${ph.color}">
       <div class="wh"><span class="wn">${w.week}주차</span><span class="muted small">${dstr(w.from)}~${dstr(w.to)}</span><b class="we">${f1(w.expect)}${plan.unit}</b><span class="chev">›</span></div>
@@ -424,7 +458,7 @@
       const r = latest();
       if (!r) return `<h2 class="title">목표 설정</h2>` + emptyRecord();
       if (S.goal && arg !== 'edit') {
-        const plan = OF.makePlan(S.goal, prefs().activity);
+        const plan = OF.makePlan(S.goal, prefs().activity, po(latest()));
         if (plan.err) return `<div class="card err">${esc(plan.err)}</div><a href="#goal/edit" class="btn">목표 다시 정하기</a>`;
         const pg = OF.goalProgress(S.goal, plan, S.records);
         const c = plan.chk;
@@ -441,6 +475,8 @@
         </div>
         <h3 class="sec">${plan.kindLabel} 목표 전략</h3>
         ${plan.phases.map((p) => `<div class="card phase" style="border-left-color:${p.color}"><div class="row"><b>${p.name}</b><span class="muted small">${p.weeks}주</span></div><p class="small">${p.desc}</p></div>`).join('')}
+        ${exSettingsHtml()}
+        ${notesHtml(plan.notes)}
         <h3 class="sec">주차별 계획 <span class="muted small">주차를 누르면 운동 루틴이 보여요</span></h3>
         <div class="weeks">${plan.rows.map((w) => weekCard(w, plan, pg.week)).join('')}</div>
         <details class="src"><summary>계획 기준 보기</summary><p>체중 감량: 하루 300→500kcal 적자, 유산소 주 150분에서 250분까지 증량(ACSM: 의미 있는 감량에 주 250분 이상, 감량 후 유지에 주 200~300분), 근력 주 2회 이상(WHO). 체중이 줄면 소비 칼로리도 비례해 줄어 매주 다시 계산. 체지방률: 작은 적자(-250~-400kcal) + 단백질 2.0g/kg(ISSN), 근력 주 3회 점진적 과부하, 주 1회 인터벌. 근육: +200~350kcal, 단백질 1.8g/kg을 하루 4번 나눠 섭취(ISSN), 부위별 주 10~20세트, RIR 1~3, 4~5주마다 디로드. 운동 동작은 4주 단위로 바뀌어요(같은 동작으로 무게 변화를 비교하기 위해). 칼로리는 기초대사량·성별 최소량(남 1,500 / 여 1,200kcal) 아래로 내려가지 않아요.</p></details>
@@ -467,6 +503,7 @@
     },
     bind(arg) {
       app.querySelectorAll('.wk .wh').forEach((h) => h.addEventListener('click', () => h.parentElement.classList.toggle('open')));
+      bindExSettings(() => { const y = window.scrollY; render().then(() => window.scrollTo(0, y)); });
       const del = app.querySelector('#del-goal');
       if (del) del.addEventListener('click', async () => { if (!confirm('목표를 삭제할까요?')) return; await Store.personal().saveGoal(null); S.goal = null; go('goal/edit'); });
       const f = app.querySelector('#gf'); if (!f) return;
@@ -717,6 +754,8 @@
         <div class="grid2"><label>나이<input name="age" type="number" value="${esc(p.age || '')}"></label><label>키 (cm)<input name="height" type="number" step="0.1" value="${esc(p.height || '')}"></label></div>
         <label>평소 활동량<select name="activity">${OF.ACTIVITY.map((a) => `<option value="${a.v}" ${a.v === prefs().activity ? 'selected' : ''}>${a.t}</option>`).join('')}</select></label>
         <label>운동 경험<select name="level"><option value="beginner" ${prefs().level === 'beginner' ? 'selected' : ''}>초보</option><option value="intermediate" ${prefs().level === 'intermediate' ? 'selected' : ''}>중급</option></select></label>
+        <label>운동 장소<select name="place">${Object.entries(OF.PLACES).map(([k, t]) => `<option value="${k}" ${k === prefs().place ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label>불편한 부위</label><div class="chips" id="my-pain">${Object.entries(OF.PAINS).map(([k, t]) => `<button type="button" data-p="${k}" class="${prefs().pain.includes(k) ? 'on' : ''}">${t}</button>`).join('')}</div>
         <button class="btn block" type="submit">저장</button>
       </form>` : loginNeeded('로그인하면 기록이 계정에 안전하게 저장돼요.')}
       <div class="card center">
@@ -735,12 +774,13 @@
     },
     bind() {
       const pf = app.querySelector('#pf');
+      app.querySelectorAll('#my-pain button').forEach((b) => b.addEventListener('click', () => b.classList.toggle('on')));
       if (pf) pf.addEventListener('submit', async (e) => {
         e.preventDefault();
         await busy(pf.querySelector('button'), async () => {
           try {
             const nick = pf.nickname.value.trim() || Store.user.nickname;
-            S.profile = await Store.personal().saveProfile({ nickname: nick, age: pf.age.value ? Number(pf.age.value) : null, height: pf.height.value ? Number(pf.height.value) : null, activity: Number(pf.activity.value), level: pf.level.value });
+            S.profile = await Store.personal().saveProfile({ nickname: nick, age: pf.age.value ? Number(pf.age.value) : null, height: pf.height.value ? Number(pf.height.value) : null, activity: Number(pf.activity.value), level: pf.level.value, place: pf.place.value, pain: [...app.querySelectorAll('#my-pain button.on')].map((x) => x.dataset.p).join(',') });
             await Store.setNickname(nick); renderHeader(); toast('저장했어요');
           } catch (err) { toast('저장 실패: ' + Store.krError(err)); }
         });

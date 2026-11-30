@@ -11,6 +11,8 @@ create table if not exists public.profiles (
   height numeric,
   activity numeric default 1.375,
   level text default 'beginner',
+  place text default 'home',
+  pain text default '',
   created_at timestamptz default now()
 );
 
@@ -34,10 +36,16 @@ create table if not exists public.inbody_records (
   measured_at date not null default current_date,
   gender text, age int, height numeric,
   weight numeric not null, smm numeric, fat numeric, pbf numeric, visceral numeric, bmr numeric,
+  seg jsonb,
   memo text,
   created_at timestamptz default now()
 );
 create index if not exists inbody_user_idx on public.inbody_records (user_id, measured_at);
+
+-- (예전 버전으로 이미 만든 경우를 위한 열 추가)
+alter table public.profiles add column if not exists place text default 'home';
+alter table public.profiles add column if not exists pain text default '';
+alter table public.inbody_records add column if not exists seg jsonb;
 
 -- 3) 목표 (1인 1개)
 create table if not exists public.goals (

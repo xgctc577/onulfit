@@ -14,8 +14,8 @@
   };
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const byDate = (a, b) => (a.measured_at === b.measured_at ? (a.created_at < b.created_at ? -1 : 1) : a.measured_at < b.measured_at ? -1 : 1);
-  const REC_FIELDS = ['measured_at', 'gender', 'age', 'height', 'weight', 'smm', 'fat', 'pbf', 'visceral', 'bmr', 'memo'];
-  const PROF_FIELDS = ['nickname', 'gender', 'birth', 'age', 'height', 'activity', 'level'];
+  const REC_FIELDS = ['measured_at', 'gender', 'age', 'height', 'weight', 'smm', 'fat', 'pbf', 'visceral', 'bmr', 'seg', 'memo'];
+  const PROF_FIELDS = ['nickname', 'gender', 'birth', 'age', 'height', 'activity', 'level', 'place', 'pain'];
   const pick = (o, keys) => { const r = {}; keys.forEach((k) => { if (o[k] !== undefined) r[k] = o[k] === '' ? null : o[k]; }); return r; };
 
   function krError(e) {
