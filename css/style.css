@@ -257,3 +257,10 @@ table.plan { width: 100%; border-collapse: collapse; font-size: 13px; }
 
 .inten .kpis { margin-top: 8px; }
 .inten .small { margin-top: 6px; }
+
+.lastrec .vals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.lastrec .vals.five { grid-template-columns: repeat(5, 1fr); }
+.lastrec .vals > div { background: var(--bg); border-radius: 10px; padding: 7px 2px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.lastrec .vals span { font-size: 11px; color: var(--mu); }
+.lastrec .vals b { font-size: 14px; }
+@media (max-width: 380px) { .lastrec .vals, .lastrec .vals.five { grid-template-columns: repeat(3, 1fr); } }

@@ -197,10 +197,32 @@
   views.inbody = {
     async html(arg) {
       const p = S.profile, last = latest() || {};
-      const v = (k) => esc(p[k] != null ? p[k] : last[k] != null ? last[k] : '');
-      const g = p.gender || last.gender || '';
+      const editId = (arg || '').startsWith('edit/') ? arg.slice(5) : null;
+      const E = editId ? S.records.find((x) => x.id === editId) : null;
+      if (editId && !E) return '<div class="empty"><p>수정할 기록을 찾을 수 없어요.</p><a href="#records" class="btn">기록으로</a></div>';
+      S.editRec = E || null;
+      const base = (k) => (E ? E[k] : p[k] != null ? p[k] : last[k]);
+      const v = (k) => esc(base(k) != null ? base(k) : '');
+      const ev = (k) => esc(E && E[k] != null ? E[k] : '');
+      const ph = (k, ex) => (!E && last[k] != null ? `지난번 ${last[k]}` : `예) ${ex}`);
+      const sv = (k) => esc(E && E.seg && E.seg[k] != null ? E.seg[k] : '');
+      const sph = (k) => (!E && last.seg && last.seg[k] != null ? `지난번 ${last.seg[k]}` : '예) 95');
+      const g = base('gender') || '';
+      const lastCard = !E && last.id ? (() => {
+        const an = OF.analyze(last);
+        const it = (t, val, u) => `<div><span>${t}</span><b>${val == null || val === '' ? '-' : f1(val) + (u || '')}</b></div>`;
+        return `<div class="card lastrec">
+          <div class="row"><b>📋 최근 입력한 인바디</b><span class="muted small">${esc(last.measured_at)}</span></div>
+          <div class="vals">${it('체중', last.weight, 'kg')}${it('골격근량', last.smm, 'kg')}${it('체지방량', an.fat, 'kg')}${it('체지방률', an.pbf, '%')}${it('내장지방', last.visceral)}${it('기초대사량', last.bmr)}${it('키', last.height, 'cm')}${it('나이', last.age, '세')}</div>
+          ${last.seg ? `<div class="vals five">${OF.SEG.map((sg) => it(sg.t, last.seg[sg.k], '%')).join('')}</div>` : ''}
+          <div class="row gap"><a href="#inbody/edit/${last.id}" class="btn ghost block">✏️ 이 기록 수정</a><a href="#result/${last.id}" class="btn ghost block">분석 보기</a></div>
+          ${S.records.length > 1 ? `<a href="#records" class="muted small center block">이전 기록 ${S.records.length - 1}개 더 보기 →</a>` : ''}
+        </div>
+        <h3 class="sec">새로 측정했다면 입력하세요</h3>`;
+      })() : '';
       return `
-      <h2 class="title">인바디 입력</h2>
+      <h2 class="title">${E ? '인바디 기록 수정' : '인바디 입력'}</h2>
+      ${E ? `<div class="note">📝 ${esc(E.measured_at)} 기록을 고치는 중이에요. 고친 뒤 <b>저장</b>을 누르세요.</div>` : lastCard}
       <div class="card photo">
         <b>📷 결과지 사진으로 자동 입력</b>
         <p class="muted small">AI가 숫자를 읽어 아래 칸을 채워요. 읽은 값은 꼭 결과지와 비교해 확인하세요.</p>
@@ -217,26 +239,28 @@
         <label>키 (cm)<input name="height" type="number" step="0.1" inputmode="decimal" placeholder="예) 165" value="${v('height')}"></label>
         <div class="fh">인바디 결과 <small>결과지 왼쪽 위 '체성분 분석' / '골격근·지방 분석' 칸</small></div>
         <div class="grid2">
-          <label>체중 (kg) *<input name="weight" type="number" step="0.1" inputmode="decimal" placeholder="예) 60.5"></label>
-          <label>골격근량 (kg)<input name="smm" type="number" step="0.1" inputmode="decimal" placeholder="예) 23.4"></label>
-          <label>체지방량 (kg)<input name="fat" type="number" step="0.1" inputmode="decimal" placeholder="예) 18.2"></label>
-          <label>체지방률 (%)<input name="pbf" type="number" step="0.1" inputmode="decimal" placeholder="예) 30.1"></label>
-          <label>내장지방 레벨 <small>(선택)</small><input name="visceral" type="number" step="1" inputmode="numeric" placeholder="예) 8"></label>
-          <label>기초대사량 kcal <small>(선택)</small><input name="bmr" type="number" inputmode="numeric" placeholder="예) 1350"></label>
+          <label>체중 (kg) *<input name="weight" type="number" step="0.1" inputmode="decimal" placeholder="${ph('weight', '60.5')}" value="${ev('weight')}"></label>
+          <label>골격근량 (kg)<input name="smm" type="number" step="0.1" inputmode="decimal" placeholder="${ph('smm', '23.4')}" value="${ev('smm')}"></label>
+          <label>체지방량 (kg)<input name="fat" type="number" step="0.1" inputmode="decimal" placeholder="${ph('fat', '18.2')}" value="${ev('fat')}"></label>
+          <label>체지방률 (%)<input name="pbf" type="number" step="0.1" inputmode="decimal" placeholder="${ph('pbf', '30.1')}" value="${ev('pbf')}"></label>
+          <label>내장지방 레벨 <small>(선택)</small><input name="visceral" type="number" step="1" inputmode="numeric" placeholder="${ph('visceral', '8')}" value="${ev('visceral')}"></label>
+          <label>기초대사량 kcal <small>(선택)</small><input name="bmr" type="number" inputmode="numeric" placeholder="${ph('bmr', '1350')}" value="${ev('bmr')}"></label>
         </div>
-        <details class="segbox"><summary>💪 부위별 근육 입력 <small>(선택 · 운동 처방이 더 정확해져요)</small></summary>
+        <details class="segbox" ${E && E.seg ? 'open' : ''}><summary>💪 부위별 근육 입력 <small>(선택 · 운동 처방이 더 정확해져요)</small></summary>
           <p class="muted small">결과지 <b>'부위별 근육분석'</b> 칸의 막대 옆 <b>% 숫자</b>(표준 대비)를 넣어요. 예) 오른팔 92.5%</p>
-          <div class="grid2">${OF.SEG.map((sg) => `<label>${sg.t} (%)<input name="seg_${sg.k}" type="number" step="0.1" inputmode="decimal" placeholder="예) 95"></label>`).join('')}</div>
+          <div class="grid2">${OF.SEG.map((sg) => `<label>${sg.t} (%)<input name="seg_${sg.k}" type="number" step="0.1" inputmode="decimal" placeholder="${sph(sg.k)}" value="${sv(sg.k)}"></label>`).join('')}</div>
         </details>
-        <label>측정일<input name="measured_at" type="date" value="${todayStr()}"></label>
-        <p class="muted small">* 체중은 필수예요. 골격근량과 체지방(량 또는 률)까지 넣으면 체형 분석이 정확해져요.</p>
+        <label>측정일<input name="measured_at" type="date" value="${E ? esc(E.measured_at) : todayStr()}"></label>
+        <p class="muted small">* 체중은 필수예요. 골격근량과 체지방(량 또는 률)까지 넣으면 체형 분석이 정확해져요.${!E && last.id ? ' 회색 글씨는 지난번에 입력한 값이에요.' : ''}</p>
         <div id="err" class="err"></div>
-        <button class="btn big block" type="submit">분석하기</button>
+        <button class="btn big block" type="submit">${E ? '저장' : '분석하기'}</button>
+        ${E ? `<a href="#result/${E.id}" class="muted small center block">취소</a>` : ''}
       </form>`;
     },
     bind(arg) {
-      const f = app.querySelector('#f');
-      let gender = S.profile.gender || (latest() || {}).gender || '';
+      const f = app.querySelector('#f'); if (!f) return;
+      const E = S.editRec;
+      let gender = (E && E.gender) || S.profile.gender || (latest() || {}).gender || '';
       app.querySelectorAll('#gender button').forEach((b) => b.addEventListener('click', () => { gender = b.dataset.g; app.querySelectorAll('#gender button').forEach((x) => x.classList.toggle('on', x === b)); }));
       f.birth.addEventListener('change', () => { const a = OF.calcAge(f.birth.value); if (a) f.age.value = a; });
       const photo = app.querySelector('#photo');
@@ -247,7 +271,12 @@
         const val = (k) => (f[k].value === '' ? null : Number(f[k].value));
         const rec = { gender, age: val('age'), height: val('height'), weight: val('weight'), smm: val('smm'), fat: val('fat'), pbf: val('pbf'), visceral: val('visceral'), bmr: val('bmr'), measured_at: f.measured_at.value || todayStr() };
         const seg = {}; OF.SEG.forEach((sg) => { const x = val('seg_' + sg.k); if (x != null) seg[sg.k] = x; });
-        if (Object.keys(seg).length) rec.seg = seg;
+        rec.seg = Object.keys(seg).length ? seg : null;
+        // 수정할 때 체지방량·체지방률 중 하나만 고쳤으면 나머지는 다시 계산
+        if (E && rec.fat != null && rec.pbf != null) {
+          const fatCh = rec.fat !== Number(E.fat), pbfCh = rec.pbf !== Number(E.pbf), wCh = rec.weight !== Number(E.weight);
+          if (fatCh && !pbfCh) rec.pbf = null; else if (pbfCh && !fatCh) rec.fat = null; else if (wCh && !fatCh && !pbfCh) rec.fat = null;
+        }
         const err = [];
         if (!gender) err.push('성별을 선택하세요.');
         if (!rec.age || rec.age < 10 || rec.age > 100) err.push('나이를 확인하세요 (10~100).');
@@ -266,10 +295,10 @@
         await busy(btn, async () => {
           try {
             const P = Store.personal();
-            const saved = await P.addRecord(rec);
+            const saved = E ? await P.updateRecord(E.id, rec) : await P.addRecord(rec);
             S.profile = await P.saveProfile({ gender, age: rec.age, birth: f.birth.value || null, height: rec.height });
             S.records = await P.listRecords();
-            S.aiText = {};
+            if (E) toast('수정했어요');
             go('result/' + saved.id);
           } catch (e2) { app.querySelector('#err').textContent = '저장 실패: ' + Store.krError(e2); }
         });
@@ -585,7 +614,7 @@
       </div>
       ${S.records.length > 1 ? (() => { const a = S.records[0], b = latest(); const d = (k) => (a[k] != null && b[k] != null ? b[k] - a[k] : null); const s = (v, u, good) => (v == null ? '-' : `<b class="${(good ? v > 0 : v < 0) ? 'good-t' : v === 0 ? '' : 'bad-t'}">${v > 0 ? '+' : ''}${f1(v)}${u}</b>`); return `<div class="card"><b>처음 대비 변화</b> <span class="muted small">${esc(a.measured_at)} → ${esc(b.measured_at)}</span><div class="kpis three"><div><span>체중</span>${s(d('weight'), 'kg', false)}</div><div><span>골격근량</span>${s(d('smm'), 'kg', true)}</div><div><span>체지방률</span>${s(d('pbf'), '%', false)}</div></div></div>`; })() : ''}
       <h3 class="sec">측정 기록 (${S.records.length})</h3>
-      ${list.map((r) => { const an = OF.analyze(r); return `<div class="card rec"><a href="#result/${r.id}" class="rec-main"><div><b>${esc(r.measured_at)}</b><div class="small" style="color:${an.typeInfo.color}">${an.typeInfo.emoji} ${an.typeInfo.name}</div></div><div class="small right">체중 <b>${f1(r.weight)}</b> · 근육 <b>${f1(r.smm)}</b> · 체지방 <b>${f1(an.pbf)}%</b></div></a><button class="x" data-del="${r.id}" title="삭제">✕</button></div>`; }).join('')}`;
+      ${list.map((r) => { const an = OF.analyze(r); return `<div class="card rec"><a href="#result/${r.id}" class="rec-main"><div><b>${esc(r.measured_at)}</b><div class="small" style="color:${an.typeInfo.color}">${an.typeInfo.emoji} ${an.typeInfo.name}</div></div><div class="small right">체중 <b>${f1(r.weight)}</b> · 근육 <b>${f1(r.smm)}</b> · 체지방 <b>${f1(an.pbf)}%</b></div></a><a class="x" href="#inbody/edit/${r.id}" title="수정">✏️</a><button class="x" data-del="${r.id}" title="삭제">✕</button></div>`; }).join('')}`;
     },
     bind() {
       const chart = app.querySelector('#chart'); if (!chart) return;

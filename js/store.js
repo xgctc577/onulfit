@@ -40,6 +40,7 @@
       async listRecords() { return d().records.slice().sort(byDate); },
       async addRecord(r) { const v = d(); const rec = { ...pick(r, REC_FIELDS), id: uid(), created_at: new Date().toISOString() }; v.records.push(rec); s(v); return rec; },
       async deleteRecord(id) { const v = d(); v.records = v.records.filter((x) => x.id !== id); s(v); },
+      async updateRecord(id, r) { const v = d(); const i = v.records.findIndex((x) => x.id === id); if (i < 0) throw new Error('기록을 찾을 수 없어요'); const keep = { id, created_at: v.records[i].created_at }; v.records[i] = { ...pick(r, REC_FIELDS), ...keep }; s(v); return v.records[i]; },
       async getGoal() { return d().goal; },
       async saveGoal(g) { const v = d(); v.goal = g; s(v); return g; },
       async getCheck(date) { return d().checks[date] || {}; },
@@ -58,6 +59,7 @@
       async listRecords() { return (ck(await sb.from('inbody_records').select('*').order('measured_at', { ascending: true }).order('created_at', { ascending: true })) || []); },
       async addRecord(r) { return ck(await sb.from('inbody_records').insert({ ...pick(r, REC_FIELDS), user_id: user.id }).select().single()); },
       async deleteRecord(id) { ck(await sb.from('inbody_records').delete().eq('id', id)); },
+      async updateRecord(id, r) { const row = { seg: null, visceral: null, bmr: null, ...pick(r, REC_FIELDS) }; return ck(await sb.from('inbody_records').update(row).eq('id', id).select().single()); },
       async getGoal() { const r = ck(await sb.from('goals').select('data').eq('user_id', user.id).maybeSingle()); return r ? r.data : null; },
       async saveGoal(g) {
         if (!g) { ck(await sb.from('goals').delete().eq('user_id', user.id)); return null; }
